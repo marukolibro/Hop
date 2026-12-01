@@ -43,10 +43,22 @@ func commandLine(pid int) (string, error) {
 		// The process is on its way out.
 		return "", nil
 	}
+	line, err := readCommandLine(handle, info.PebBaseAddress, pid)
+	if errors.Is(err, windows.ERROR_PARTIAL_COPY) {
+		// The process is still being created or already being torn down, so
+		// its parameters are not mapped: not a core an earlier Hop left
+		// running. This happens at boot, when the pid file of the last
+		// session names a pid a starting process took.
+		return "", nil
+	}
+	return line, err
+}
 
+// readCommandLine follows the PEB of the opened process to its command line.
+func readCommandLine(handle windows.Handle, peb *windows.PEB, pid int) (string, error) {
 	// The pointers are into the other process's memory: only the bytes at
 	// them can be taken, one field at a time.
-	params, err := readProcessPointer(handle, uintptr(unsafe.Pointer(info.PebBaseAddress))+unsafe.Offsetof(windows.PEB{}.ProcessParameters))
+	params, err := readProcessPointer(handle, uintptr(unsafe.Pointer(peb))+unsafe.Offsetof(windows.PEB{}.ProcessParameters))
 	if err != nil {
 		return "", fmt.Errorf("read the parameter block address of pid %d: %w", pid, err)
 	}
