@@ -1,5 +1,9 @@
 # 更新日志
 
+## 0.6.5
+
+- 修复：同时保存了本地配置和远程订阅时，远程订阅刷新失败后，订阅列表里的提示变成每个字符之间都夹着 `<link>` 的乱码。现在会完整显示服务商返回的错误和状态码，订阅链接里的凭据仍然遮蔽（感谢 @coolpope）。已经显示乱码的提示，下次刷新后就会更新
+
 ## 0.6.4
 
 - 修复：Windows 开机时偶尔弹出「Hop 无法启动」，提示 `read the parameter block address of pid …: Only part of a ReadProcessMemory or WriteProcessMemory request was completed`。原因是上次关机时留下的内核进程号，开机后恰好被另一个正在启动的程序占用。现在遇到这种进程会直接跳过，正常启动
