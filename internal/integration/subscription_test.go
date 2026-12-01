@@ -569,6 +569,18 @@ func TestLocalProfilesEndToEnd(t *testing.T) {
 		}
 	}
 
+	// Saving a remote refresh failure must preserve the redacted error even
+	// when the subscription list also contains local profiles with no URL.
+	p.fail("/a", true)
+	if err := h.service.Update(ctx, remoteID); err == nil {
+		t.Fatal("update with a failing provider succeeded")
+	}
+	wantNote := "subscription provider " + p.server.URL + "/a returned status 500: provider exploding: <credential>"
+	if note := summaryByID(listView(ctx, t, h.service), remoteID).LastError; note != wantNote {
+		t.Fatal("stored refresh error differs from the redacted provider error")
+	}
+	p.fail("/a", false)
+
 	// Restart: the local body is all the core needs and no request is made.
 	hitsA = p.hit("/a")
 	stopCore()

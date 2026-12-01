@@ -111,6 +111,9 @@ func Redact(rawURL string) (string, error) {
 // whole link, each key=value pair and the values alone, percent-decoded forms
 // included. The rest of the text stays.
 func RedactQuery(text string, rawURL string) string {
+	if rawURL == "" {
+		return text
+	}
 	text = strings.ReplaceAll(text, rawURL, "<link>")
 	u, err := url.Parse(rawURL)
 	if err != nil {
