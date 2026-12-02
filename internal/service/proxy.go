@@ -23,7 +23,7 @@ type Controller interface {
 	FlushDNSCache(ctx context.Context) error
 	Connections(ctx context.Context) (model.Connections, error)
 	CloseConnection(ctx context.Context, id string) error
-	TestProxyDelay(ctx context.Context, proxy string, testURL string, timeout time.Duration) (int, error)
+	TestProxyDelay(ctx context.Context, target model.ProxyTarget, testURL string, timeout time.Duration) (int, error)
 	StreamTraffic(ctx context.Context, handle func(model.Traffic)) error
 }
 
@@ -115,9 +115,21 @@ func (s *ProxyService) TestDelay(ctx context.Context, group string, testURL stri
 }
 
 // TestNode measures a single proxy node against testURL and returns its delay
-// in milliseconds (0 when timed out or unreachable).
+// in milliseconds (0 when timed out or unreachable). A provider node is the
+// provider's to test: its name alone does not say which provider supplies it,
+// and MIHOMO only knows it inside that provider.
 func (s *ProxyService) TestNode(ctx context.Context, node string, testURL string, timeout time.Duration) (int, error) {
-	return s.controller.TestProxyDelay(ctx, node, resolveTestURL(testURL), timeout)
+	snapshot, err := s.controller.Snapshot(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return s.controller.TestProxyDelay(ctx, targetFor(snapshot, node), resolveTestURL(testURL), timeout)
+}
+
+// targetFor names a node the way the core tests it: through its provider when
+// the core's own proxies do not carry that name.
+func targetFor(snapshot model.Snapshot, name string) model.ProxyTarget {
+	return model.ProxyTarget{Name: name, Provider: snapshot.ProviderNodes[name]}
 }
 
 func resolveTestURL(testURL string) string {
@@ -154,8 +166,9 @@ func (s *ProxyService) TestAutoGroups(ctx context.Context, testURL string, timeo
 // testNodes measures nodes concurrently, at most delayTestWorkers at a time.
 // A node that does not answer is a result, not a failure; only a request the
 // core could not take is, and the first of those is returned with how many
-// there were.
-func (s *ProxyService) testNodes(ctx context.Context, nodes []string, testURL string, timeout time.Duration) error {
+// there were. Each target says how the core tests it: its own delay route, or
+// its provider's healthcheck.
+func (s *ProxyService) testNodes(ctx context.Context, targets []model.ProxyTarget, testURL string, timeout time.Duration) error {
 	var (
 		wg     sync.WaitGroup
 		mu     sync.Mutex
@@ -163,7 +176,7 @@ func (s *ProxyService) testNodes(ctx context.Context, nodes []string, testURL st
 		first  error
 		slots  = make(chan struct{}, delayTestWorkers)
 	)
-	for _, node := range nodes {
+	for _, target := range targets {
 		select {
 		case slots <- struct{}{}:
 		case <-ctx.Done():
@@ -174,12 +187,12 @@ func (s *ProxyService) testNodes(ctx context.Context, nodes []string, testURL st
 		go func() {
 			defer wg.Done()
 			defer func() { <-slots }()
-			if _, err := s.controller.TestProxyDelay(ctx, node, testURL, timeout); err != nil && ctx.Err() == nil {
+			if _, err := s.controller.TestProxyDelay(ctx, target, testURL, timeout); err != nil && ctx.Err() == nil {
 				mu.Lock()
 				defer mu.Unlock()
 				failed++
 				if first == nil {
-					first = fmt.Errorf("test node %q: %w", node, err)
+					first = fmt.Errorf("test node %q (provider %q): %w", target.Name, target.Provider, err)
 				}
 			}
 		}()
@@ -189,7 +202,7 @@ func (s *ProxyService) testNodes(ctx context.Context, nodes []string, testURL st
 		return err
 	}
 	if first != nil {
-		return fmt.Errorf("%d of %d nodes could not be tested, first: %w", failed, len(nodes), first)
+		return fmt.Errorf("%d of %d nodes could not be tested, first: %w", failed, len(targets), first)
 	}
 	return nil
 }
@@ -197,13 +210,15 @@ func (s *ProxyService) testNodes(ctx context.Context, nodes []string, testURL st
 // leafNodes lists the nodes behind groups, once each and in order: the
 // options that are no group, following groups inside groups. Built-in
 // outbounds and the account details providers list as nodes are no nodes to
-// test: the latter never answer and would hold a test until its timeout.
-func leafNodes(snapshot model.Snapshot, groups []string) []string {
+// test: the latter never answer and would hold a test until its timeout. Each
+// node carries its provider when the core's own proxies do not, which is what
+// tells the delay test where to send it.
+func leafNodes(snapshot model.Snapshot, groups []string) []model.ProxyTarget {
 	byName := make(map[string]model.ProxyGroup, len(snapshot.Groups))
 	for _, g := range snapshot.Groups {
 		byName[g.Name] = g
 	}
-	var leaves []string
+	var leaves []model.ProxyTarget
 	seen := map[string]bool{}
 	var walk func(name string)
 	walk = func(name string) {
@@ -220,7 +235,7 @@ func leafNodes(snapshot model.Snapshot, groups []string) []string {
 		if name == "DIRECT" || name == "REJECT" || isPlanNote(name) {
 			return
 		}
-		leaves = append(leaves, name)
+		leaves = append(leaves, targetFor(snapshot, name))
 	}
 	for _, name := range groups {
 		walk(name)
