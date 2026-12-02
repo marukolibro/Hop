@@ -244,7 +244,7 @@ func (c *Client) Snapshot(ctx context.Context) (model.Snapshot, error) {
 		}
 	}
 	globalGroupView := model.ProxyGroup{Name: globalGroup, Type: global.Type, Selected: global.Now, Options: slices.Clone(global.All)}
-	var providerNodes map[string]string
+	var providerNodes map[string][]string
 	if listsProviderNodes(groups, out.Proxies) {
 		providers, err := c.proxyProviders(ctx)
 		if err != nil {
@@ -296,11 +296,12 @@ func (c *Client) proxyProviders(ctx context.Context) (map[string]proxyProviderEn
 // mergeProviderNodes adds the facts and the latest delay of every node the
 // proxy providers supply, which /proxies does not list. A name /proxies also
 // lists keeps the core's own proxy: the provider's node of that name is
-// shadowed by it. Inline providers count like downloaded ones, and a node
-// name two providers share goes to the first provider by name, so a profile
-// always resolves a name the same way.
-func mergeProviderNodes(providers map[string]proxyProviderEntry, proxies map[string]proxyEntry, delays map[string]int, facts map[string]model.ProxyFacts) (map[string]string, error) {
-	providerNodes := make(map[string]string)
+// shadowed by it. Inline providers count like downloaded ones. The core does
+// not say which provider a group takes its nodes from, so a name two providers
+// share shows the better of their delays: a node that works is never shown as
+// down for another's sake.
+func mergeProviderNodes(providers map[string]proxyProviderEntry, proxies map[string]proxyEntry, delays map[string]int, facts map[string]model.ProxyFacts) (map[string][]string, error) {
+	providerNodes := make(map[string][]string)
 	for _, key := range slices.Sorted(maps.Keys(providers)) {
 		provider := providers[key]
 		// The core's own lists of the nodes /proxies has.
@@ -314,12 +315,15 @@ func mergeProviderNodes(providers map[string]proxyProviderEntry, proxies map[str
 			if _, own := proxies[node.Name]; own {
 				continue
 			}
-			if _, taken := providerNodes[node.Name]; taken {
+			if slices.Contains(providerNodes[node.Name], key) {
 				continue
 			}
-			providerNodes[node.Name] = key
+			providerNodes[node.Name] = append(providerNodes[node.Name], key)
 			if len(node.History) > 0 {
-				delays[node.Name] = node.History[len(node.History)-1].Delay
+				delay := node.History[len(node.History)-1].Delay
+				if best := delays[node.Name]; best == 0 || delay > 0 && delay < best {
+					delays[node.Name] = delay
+				}
 			}
 			if !slices.Contains(builtinTypes, node.Type) {
 				facts[node.Name] = model.ProxyFacts{Protocol: node.Type, UDP: node.UDP}

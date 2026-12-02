@@ -81,12 +81,12 @@ func TestSnapshotMergesProviderNodes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
-	want := map[string]string{"only-provider": "download", "inline-node": "inline"}
+	want := map[string][]string{"only-provider": {"download"}, "inline-node": {"inline"}}
 	if len(snapshot.ProviderNodes) != len(want) {
 		t.Fatalf("ProviderNodes = %v, want %v", snapshot.ProviderNodes, want)
 	}
 	for name, provider := range want {
-		if got := snapshot.ProviderNodes[name]; got != provider {
+		if got := snapshot.ProviderNodes[name]; !slices.Equal(got, provider) {
 			t.Errorf("ProviderNodes[%s] = %q, want %q", name, got, provider)
 		}
 	}

@@ -43,11 +43,11 @@ type Snapshot struct {
 	Delays map[string]int
 	// Facts describes each proxy, by name.
 	Facts map[string]ProxyFacts
-	// ProviderNodes maps a provider node's name to the proxy provider that
-	// supplies it. Such a node is not in the core's /proxies, so only the
-	// provider's healthcheck tests it. A name /proxies also lists is absent:
-	// the core's own proxy is the one tested.
-	ProviderNodes map[string]string
+	// ProviderNodes maps a provider node's name to the proxy providers that
+	// supply a node of that name. Such a node is not in the core's /proxies, so
+	// only the provider's healthcheck tests it. A name /proxies also lists is
+	// absent: the core's own proxy is the one tested.
+	ProviderNodes map[string][]string
 }
 
 // ProxyTarget names one proxy to delay-test. Provider is "" for a proxy the

@@ -115,21 +115,38 @@ func (s *ProxyService) TestDelay(ctx context.Context, group string, testURL stri
 }
 
 // TestNode measures a single proxy node against testURL and returns its delay
-// in milliseconds (0 when timed out or unreachable). A provider node is the
-// provider's to test: its name alone does not say which provider supplies it,
-// and MIHOMO only knows it inside that provider.
+// in milliseconds (0 when timed out or unreachable): the best one when several
+// providers supply a node of that name.
 func (s *ProxyService) TestNode(ctx context.Context, node string, testURL string, timeout time.Duration) (int, error) {
 	snapshot, err := s.controller.Snapshot(ctx)
 	if err != nil {
 		return 0, err
 	}
-	return s.controller.TestProxyDelay(ctx, targetFor(snapshot, node), resolveTestURL(testURL), timeout)
+	best := 0
+	for _, target := range targetsFor(snapshot, node) {
+		delay, err := s.controller.TestProxyDelay(ctx, target, resolveTestURL(testURL), timeout)
+		if err != nil {
+			return 0, err
+		}
+		if best == 0 || delay > 0 && delay < best {
+			best = delay
+		}
+	}
+	return best, nil
 }
 
-// targetFor names a node the way the core tests it: through its provider when
-// the core's own proxies do not carry that name.
-func targetFor(snapshot model.Snapshot, name string) model.ProxyTarget {
-	return model.ProxyTarget{Name: name, Provider: snapshot.ProviderNodes[name]}
+// targetsFor names a node the way the core tests it: through each provider that
+// supplies a node of that name, or by itself when it is the core's own proxy.
+func targetsFor(snapshot model.Snapshot, name string) []model.ProxyTarget {
+	providers := snapshot.ProviderNodes[name]
+	if len(providers) == 0 {
+		return []model.ProxyTarget{{Name: name}}
+	}
+	targets := make([]model.ProxyTarget, len(providers))
+	for i, provider := range providers {
+		targets[i] = model.ProxyTarget{Name: name, Provider: provider}
+	}
+	return targets
 }
 
 func resolveTestURL(testURL string) string {
@@ -235,7 +252,7 @@ func leafNodes(snapshot model.Snapshot, groups []string) []model.ProxyTarget {
 		if name == "DIRECT" || name == "REJECT" || isPlanNote(name) {
 			return
 		}
-		leaves = append(leaves, targetFor(snapshot, name))
+		leaves = append(leaves, targetsFor(snapshot, name)...)
 	}
 	for _, name := range groups {
 		walk(name)

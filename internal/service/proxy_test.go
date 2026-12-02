@@ -55,7 +55,7 @@ func TestTestAutoGroupsKeepsProviderIdentity(t *testing.T) {
 			{Name: "auto", Type: model.GroupURLTest, Selected: "plain", Options: []string{"plain", "only-provider", "nested"}},
 			{Name: "nested", Type: model.GroupSelector, Selected: "grid", Options: []string{"grid"}},
 		},
-		ProviderNodes: map[string]string{"only-provider": "download", "grid": "inline"},
+		ProviderNodes: map[string][]string{"only-provider": {"download"}, "grid": {"download", "inline"}},
 	}}
 	if err := NewProxyService(controller).TestAutoGroups(context.Background(), "", time.Second); err != nil {
 		t.Fatalf("TestAutoGroups: %v", err)
@@ -63,6 +63,7 @@ func TestTestAutoGroupsKeepsProviderIdentity(t *testing.T) {
 	want := []model.ProxyTarget{
 		{Name: "plain"},
 		{Name: "only-provider", Provider: "download"},
+		{Name: "grid", Provider: "download"},
 		{Name: "grid", Provider: "inline"},
 	}
 	// The nodes are tested concurrently, so the order is no part of the answer.

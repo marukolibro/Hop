@@ -39,8 +39,14 @@ proxy-providers:
     payload:
       - {name: "HK 01/直连", type: direct}
       - {name: "down", type: http, server: 127.0.0.1, port: 1}
+      - {name: "shared", type: http, server: 127.0.0.1, port: 1}
+  "供应/二":
+    type: inline
+    payload:
+      - {name: "shared", type: direct}
 proxy-groups:
   - {name: Supplied, type: select, use: ["供应/一"]}
+  - {name: Second, type: select, use: ["供应/二"]}
 ` + groups.String() + "rules: [\"MATCH,Supplied\"]\n"
 	config, err := service.RuntimeConfig([]byte(profile), model.RulesProvider, nil, service.RuntimeSettings{
 		MixedPort: testMixedPort, ControllerAddr: testController, ControllerSecret: testSecret,
@@ -75,12 +81,18 @@ proxy-groups:
 	if delay, err := proxies.TestNode(ctx, "HK 01/直连", site.URL, 2*time.Second); err != nil || delay == 0 {
 		t.Errorf("test one provider node = %d, %v, want a delay", delay, err)
 	}
+	if delay, err := proxies.TestNode(ctx, "shared", site.URL, 2*time.Second); err != nil || delay == 0 {
+		t.Errorf("test a name two providers share = %d, %v, want the delay of the one that answers", delay, err)
+	}
 	snapshot, err := h.client.Snapshot(ctx)
 	if err != nil {
 		t.Fatalf("snapshot: %v", err)
 	}
 	if got := snapshot.Delays["HK 01/直连"]; got == 0 {
 		t.Error("the provider node that answers shows no delay")
+	}
+	if got := snapshot.Delays["shared"]; got == 0 {
+		t.Error("the shared name shows down, though one provider's node answers")
 	}
 	if got, measured := snapshot.Delays["down"]; !measured || got != 0 {
 		t.Errorf("the provider node that is down = %d (measured %v), want a measured 0", got, measured)
