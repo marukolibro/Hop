@@ -195,13 +195,11 @@ func (s *SubscriptionService) Add(ctx context.Context, input model.SubscriptionI
 }
 
 // addRemote downloads input's link and stores it. The first profile also
-// becomes the one the core runs.
+// becomes the one the core runs. A link and the rules it actually runs are its
+// identity, so the same link may be kept once per rule source: only the pair
+// already stored is refused. The rules are the ones the profile runs with, not
+// the ones asked for, because a node link list has no rules of its own.
 func (s *SubscriptionService) addRemote(ctx context.Context, input model.SubscriptionInput, entries []model.Subscription, activeID string) error {
-	for _, entry := range entries {
-		if entry.URL == input.URL {
-			return fmt.Errorf("the subscription from %s is already added", hostOf(entry.URL))
-		}
-	}
 	download, err := s.downloader.Fetch(ctx, input.URL)
 	if err != nil {
 		return redactedError(err, input.URL)
@@ -209,11 +207,14 @@ func (s *SubscriptionService) addRemote(ctx context.Context, input model.Subscri
 	if err := checkUsage(download.UserInfo); err != nil {
 		return err
 	}
-	id, err := profile.NewID()
+	rules, err := RulesFor(download.Body, input.Rules)
 	if err != nil {
 		return err
 	}
-	rules, err := RulesFor(download.Body, input.Rules)
+	if err := duplicateSubscription(entries, -1, input.URL, rules); err != nil {
+		return err
+	}
+	id, err := profile.NewID()
 	if err != nil {
 		return err
 	}
@@ -318,12 +319,6 @@ func (s *SubscriptionService) Edit(ctx context.Context, id string, input model.S
 	if entry.URL == normalized.URL {
 		return s.editStored(ctx, entries, index, activeID, normalized)
 	}
-	for other := range entries {
-		if other != index && entries[other].URL == normalized.URL {
-			return fmt.Errorf("the subscription from %s is already added", hostOf(entries[other].URL))
-		}
-	}
-
 	download, err := s.downloader.Fetch(ctx, normalized.URL)
 	if err != nil {
 		return s.recordFailure(id, normalized.URL, redactedError(err, normalized.URL))
@@ -334,6 +329,12 @@ func (s *SubscriptionService) Edit(ctx context.Context, id string, input model.S
 	rules, err := RulesFor(download.Body, normalized.Rules)
 	if err != nil {
 		return s.recordFailure(id, normalized.URL, err)
+	}
+	// Another stored profile may hold this link already; only one that also runs
+	// these rules makes the new link a duplicate, and the rules are the ones the
+	// download runs with.
+	if err := duplicateSubscription(entries, index, normalized.URL, rules); err != nil {
+		return err
 	}
 	settings, err := s.liveSettings(ctx)
 	if err != nil {
@@ -387,6 +388,11 @@ func (s *SubscriptionService) editStored(ctx context.Context, entries []model.Su
 	}
 	rules, err := RulesFor(stored.Raw, input.Rules)
 	if err != nil {
+		return err
+	}
+	// A rule change may land on another profile's rules: the two then share both
+	// the link and the rules, which is the one pair the store refuses.
+	if err := duplicateSubscription(entries, index, entry.URL, rules); err != nil {
 		return err
 	}
 	if entry.Name == input.Name && entry.Rules == rules {
@@ -1080,6 +1086,21 @@ func entryIndex(entries []model.Subscription, id string) int {
 
 func unknownSubscription(id string) error {
 	return fmt.Errorf("subscription %q is not stored", id)
+}
+
+// duplicateSubscription returns why a profile cannot be stored when another
+// stored profile already has the same link and runs the same rules. A remote
+// profile's identity is both: one link may be kept once per rule source, so the
+// user can run a provider's own rules and Hop's beside each other. except is
+// the index of the profile being changed, -1 when nothing is stored yet. The
+// error names the link by its host only: the link itself is a credential.
+func duplicateSubscription(entries []model.Subscription, except int, rawURL string, rules model.RuleSource) error {
+	for at, entry := range entries {
+		if at != except && entry.URL == rawURL && entry.Rules == rules {
+			return fmt.Errorf("the subscription from %s is already added", hostOf(entry.URL))
+		}
+	}
+	return nil
 }
 
 // hostOf names a link by its host in errors: the link itself is a credential.

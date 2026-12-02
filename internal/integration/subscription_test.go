@@ -451,6 +451,120 @@ func TestSubscriptionsEndToEnd(t *testing.T) {
 	}
 }
 
+// TestSameLinkDifferentRules stores one link twice, once with the provider's
+// rules and once with Hop's. A remote profile's identity is its link together
+// with the rules it actually runs, so that pair is what cannot repeat: the same
+// link may be kept once per rule source, and the edits that would make the pair
+// repeat are refused.
+func TestSameLinkDifferentRules(t *testing.T) {
+	h := newHarness(t, t.TempDir())
+	seedGeodata(t, h)
+	p := newProvider(t)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	coreCtx, stopCore := context.WithCancel(ctx)
+	core := h.startCore(t, coreCtx)
+	defer func() {
+		stopCore()
+		if err := core.Wait(); err != nil {
+			t.Errorf("stop core: %v", err)
+		}
+	}()
+
+	host := strings.TrimPrefix(p.server.URL, "http://")
+	providerRules := model.SubscriptionInput{Source: model.SourceRemote, Rules: model.RulesProvider, URL: p.link("/a")}
+	hopRules := model.SubscriptionInput{Source: model.SourceRemote, Rules: model.RulesHop, URL: p.link("/a")}
+
+	if err := h.service.Add(ctx, providerRules); err != nil {
+		t.Fatalf("add with the provider's rules: %v", err)
+	}
+	assertGroups(ctx, t, h.client, map[string]int{"Proxy": 5, "Streaming": 2})
+
+	// The same link under the same rules is still refused, and the refusal names
+	// the host only.
+	dupErr := h.service.Add(ctx, providerRules)
+	if dupErr == nil {
+		t.Fatal("adding the same link under the same rules succeeded")
+	}
+	if !strings.Contains(dupErr.Error(), host) {
+		t.Fatalf("duplicate error = %v, want the host named", dupErr)
+	}
+	if strings.Contains(dupErr.Error(), linkToken) {
+		t.Fatalf("duplicate error leaks the token: %v", dupErr)
+	}
+
+	// The same link under the other rules is a second profile: it is stored, it
+	// never switches the running one, and the two default names may be the same.
+	if err := h.service.Add(ctx, hopRules); err != nil {
+		t.Fatalf("add the same link under Hop's rules: %v", err)
+	}
+	view := listView(ctx, t, h.service)
+	if len(view.Items) != 2 {
+		t.Fatalf("view = %+v, want the link stored twice", view)
+	}
+	providerID, hopID := view.Items[0].ID, view.Items[1].ID
+	if view.ActiveID != providerID {
+		t.Fatalf("active subscription = %q, want the first one", view.ActiveID)
+	}
+	if view.Items[0].Host != view.Items[1].Host || view.Items[0].Name != view.Items[1].Name {
+		t.Fatalf("rows = %+v, want the same link and the same default name", view.Items)
+	}
+	if view.Items[0].Rules != model.RulesProvider || view.Items[1].Rules != model.RulesHop {
+		t.Fatalf("rows = %+v, want one row per rule source", view.Items)
+	}
+	assertGroups(ctx, t, h.client, map[string]int{"Proxy": 5, "Streaming": 2})
+
+	// Hop's pair is refused too.
+	if err := h.service.Add(ctx, hopRules); err == nil {
+		t.Fatal("adding the same link under Hop's rules twice succeeded")
+	}
+
+	// A node link list has no rules of its own, so it always runs Hop's: asked
+	// for the provider's rules it stores Hop's, and the link is then refused
+	// under either choice because the stored rules are the effective ones.
+	links := model.SubscriptionInput{Source: model.SourceRemote, Rules: model.RulesProvider, URL: p.link("/links")}
+	if err := h.service.Add(ctx, links); err != nil {
+		t.Fatalf("add the node link list: %v", err)
+	}
+	if stored := listView(ctx, t, h.service); stored.Items[2].Rules != model.RulesHop {
+		t.Fatalf("rows = %+v, want the node link list stored under Hop's rules", stored.Items)
+	}
+	linksHop := links
+	linksHop.Rules = model.RulesHop
+	if err := h.service.Add(ctx, linksHop); err == nil {
+		t.Fatal("adding the node link list again under Hop's rules succeeded")
+	}
+
+	// Editing a profile onto another profile's rules is refused: same link, same
+	// rules.
+	if err := h.service.Edit(ctx, hopID, model.SubscriptionInput{Source: model.SourceRemote, URL: p.link("/a"), Rules: model.RulesProvider}); err == nil {
+		t.Fatal("editing the second profile onto the first one's rules succeeded")
+	}
+
+	// Another path on the same host is another subscription.
+	if err := h.service.Add(ctx, model.SubscriptionInput{Source: model.SourceRemote, Rules: model.RulesProvider, URL: p.link("/b")}); err != nil {
+		t.Fatalf("add a second path on the same host: %v", err)
+	}
+
+	// Editing a profile's link onto that path is allowed while the rules differ
+	// and refused once they match it too.
+	if err := h.service.Edit(ctx, hopID, model.SubscriptionInput{Name: "edited", Source: model.SourceRemote, URL: p.link("/b"), Rules: model.RulesHop}); err != nil {
+		t.Fatalf("edit onto a stored link under other rules: %v", err)
+	}
+	if err := h.service.Edit(ctx, hopID, model.SubscriptionInput{Name: "edited", Source: model.SourceRemote, URL: p.link("/b"), Rules: model.RulesProvider}); err == nil {
+		t.Fatal("editing onto a stored link and its rules at once succeeded")
+	}
+
+	if view = listView(ctx, t, h.service); len(view.Items) != 4 || view.ActiveID != providerID {
+		t.Fatalf("view = %+v, want four profiles with the first one still running", view)
+	}
+	if edited := summaryByID(view, hopID); edited.Name != "edited" || edited.Rules != model.RulesHop {
+		t.Fatalf("edited row = %+v, want the new name and Hop's rules", edited)
+	}
+	assertGroups(ctx, t, h.client, map[string]int{"Proxy": 5, "Streaming": 2})
+}
+
 // TestLocalProfilesEndToEnd stores a Clash profile from pasted text and a link
 // list from a paste, runs both, and checks that a local profile is never
 // refreshed, recorded as attempted or given a usage line.
