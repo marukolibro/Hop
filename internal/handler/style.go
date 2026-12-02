@@ -78,6 +78,15 @@ const (
 	// two source labels; pickerPadX pads the trigger and its options;
 	// pickerItemHeight is one option's height.
 	dialogWidth float32 = 440
+	// dialogMaxHeightShare caps a dialog at a share of the window, so a form
+	// that outgrows it scrolls inside instead of leaving the window;
+	// editorChromeHeight is what the editor's fixed rows take of that share
+	// and editorFormMinHeight keeps its form usable in a short window; the
+	// editor's failure text scrolls in editorErrorHeight of its own.
+	dialogMaxHeightShare float32 = 0.88
+	editorChromeHeight   float32 = 200
+	editorFormMinHeight  float32 = 120
+	editorErrorHeight    float32 = 96
 	// servicesDialogWidth fits a service's name, route, region, latency and
 	// state on one row; servicesListHeight scrolls the list past about ten
 	// rows; serviceMarkTile holds a service's mark at serviceMarkGlyph.

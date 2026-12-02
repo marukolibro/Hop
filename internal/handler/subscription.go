@@ -835,9 +835,11 @@ func warningLine(c *ui.Context, t *ui.Theme, message string) {
 // editorDialog is the add/edit form over a dimmed window.
 func (d *Dashboard) editorDialog(c *ui.Context, t *ui.Theme) {
 	s := &d.subscription
+	panelHeight, _ := editorHeights(c)
 	animatedDialog(c, "subscription", &s.editorOpen, func(backdrop, panel ui.Element) {
 		backdrop.Background(dialogScrim)
-		panel.Width(dialogWidth).Padding(pagePadding).Gap(gapLarge).Radius(radiusPanel).
+		panel.Width(dialogWidth).MaxHeight(panelHeight).
+			Padding(pagePadding).Gap(gapLarge).Radius(radiusPanel).
 			Background(overlaySurface(t)).Border(1, t.Border).Shadow(0, 10, 30, 0, dialogShadow)
 		panel.Children(func() { d.editorForm(c, t) })
 	})
@@ -877,68 +879,71 @@ func (d *Dashboard) editorForm(c *ui.Context, t *ui.Theme) {
 	if e.editingID != "" && local {
 		localHint = locales.SubEditKeepHint()
 	}
+	_, formHeight := editorHeights(c)
 	ui.Column(c).Gap(gapSection).Children(func() {
-		ui.Column(c).Gap(gapSmall).Children(func() {
+		ui.Column(c).Gap(gapSmall).Shrink(0).Children(func() {
 			ui.Row(c).Gap(gapMedium).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, title).FontSize(fontHeadline).FontWeight(weightSemibold).Grow(1)
 				iconButton(c, locales.Close(), iconClose, softButton(t), func() { s.editorOpen = false })
 			})
 			mutedText(c, t, description)
 		})
-		ui.Column(c).Gap(gapSmall).Children(func() {
-			fieldLabel(c, t, locales.SubFieldName(), locales.Optional())
-			ui.TextInput(c, &e.name).Label(locales.SubFieldName()).Placeholder(locales.SubNamePlaceholder()).
-				Background(dialogField(t)).Disabled(e.busy || e.fileBusy)
-			if e.intent != editorRename {
-				fieldLabel(c, t, locales.SubFieldSource(), "")
-				ui.Box(c).Disabled(e.busy || e.fileBusy || e.editingID != "" || !e.sourceLoaded).Children(func() {
-					slidingSwitch(c, "source", &e.sourceIndex, sourceLabels(), dialogSwitchStyle(t, sourceSegmentWidth), func(i int) {
-						e.err = ""
-						e.rulesIndex = slices.Index(service.RuleSources, defaultRules(service.ProfileSources[i]))
-					})
-				})
-				if e.editingID != "" {
-					captionText(c, t, locales.SubSourceLocked())
-				}
-				if local {
-					nameHint := locales.SubLocalNameHint(service.LocalProfileName())
-					ui.Row(c).Gap(gapSmall).AlignItems(ui.Center).Children(func() {
-						button(c, buttonSpec{label: locales.SubChooseFile(), icon: iconFile, style: mainSoftButton(t),
-							disabled: e.busy || e.fileBusy || !e.sourceLoaded, busy: e.fileBusy}, func() {
-							d.chooseLocalFile(e.seq)
+		ui.Scroll(c).MaxHeight(formHeight).Children(func() {
+			ui.Column(c).Gap(gapSmall).Children(func() {
+				fieldLabel(c, t, locales.SubFieldName(), locales.Optional())
+				ui.TextInput(c, &e.name).Label(locales.SubFieldName()).Placeholder(locales.SubNamePlaceholder()).
+					Background(dialogField(t)).Disabled(e.busy || e.fileBusy)
+				if e.intent != editorRename {
+					fieldLabel(c, t, locales.SubFieldSource(), "")
+					ui.Box(c).Disabled(e.busy || e.fileBusy || e.editingID != "" || !e.sourceLoaded).Children(func() {
+						slidingSwitch(c, "source", &e.sourceIndex, sourceLabels(), dialogSwitchStyle(t, sourceSegmentWidth), func(i int) {
+							e.err = ""
+							e.rulesIndex = slices.Index(service.RuleSources, defaultRules(service.ProfileSources[i]))
 						})
-						if e.fileName != "" {
-							mutedText(c, t, locales.SubFileRead(e.fileName)).MaxLines(1)
-						} else {
-							mutedText(c, t, locales.SubFileTypes())
-						}
 					})
-					fieldLabel(c, t, locales.SubFieldContent(), locales.SubContentLimit(service.MaxProfileSize>>20))
-					ui.TextArea(c, &e.content).Label(locales.SubFieldContent()).
-						Placeholder(locales.SubContentPlaceholder()).Height(localEditorHeight).
-						Background(dialogField(t)).Disabled(e.busy || e.fileBusy || !e.sourceLoaded)
-					captionText(c, t, localHint)
-					captionText(c, t, nameHint)
-				} else {
-					fieldLabel(c, t, locales.SubFieldAddress(), "")
-					ui.TextInput(c, &e.url).Label(locales.SubFieldAddress()).Placeholder(urlPlaceholder).
-						Background(dialogField(t)).
-						Disabled(e.busy || e.fileBusy || !e.sourceLoaded).OnSubmit(d.submitEditor)
-					captionText(c, t, hint)
+					if e.editingID != "" {
+						captionText(c, t, locales.SubSourceLocked())
+					}
+					if local {
+						nameHint := locales.SubLocalNameHint(service.LocalProfileName())
+						ui.Row(c).Gap(gapSmall).AlignItems(ui.Center).Children(func() {
+							button(c, buttonSpec{label: locales.SubChooseFile(), icon: iconFile, style: mainSoftButton(t),
+								disabled: e.busy || e.fileBusy || !e.sourceLoaded, busy: e.fileBusy}, func() {
+								d.chooseLocalFile(e.seq)
+							})
+							if e.fileName != "" {
+								mutedText(c, t, locales.SubFileRead(e.fileName)).MaxLines(1)
+							} else {
+								mutedText(c, t, locales.SubFileTypes())
+							}
+						})
+						fieldLabel(c, t, locales.SubFieldContent(), locales.SubContentLimit(service.MaxProfileSize>>20))
+						ui.TextArea(c, &e.content).Label(locales.SubFieldContent()).
+							Placeholder(locales.SubContentPlaceholder()).Height(localEditorHeight).
+							Background(dialogField(t)).Disabled(e.busy || e.fileBusy || !e.sourceLoaded)
+						captionText(c, t, localHint)
+						captionText(c, t, nameHint)
+					} else {
+						fieldLabel(c, t, locales.SubFieldAddress(), "")
+						ui.TextInput(c, &e.url).Label(locales.SubFieldAddress()).Placeholder(urlPlaceholder).
+							Background(dialogField(t)).
+							Disabled(e.busy || e.fileBusy || !e.sourceLoaded).OnSubmit(d.submitEditor)
+						captionText(c, t, hint)
+					}
+					fieldLabel(c, t, locales.SubFieldRules(), "")
+					labels, hints := ruleTexts(service.ProfileSources[e.sourceIndex])
+					ui.Box(c).Disabled(e.busy || e.fileBusy || !e.sourceLoaded).Children(func() {
+						slidingSwitch(c, "rules", &e.rulesIndex, labels, dialogSwitchStyle(t, ruleSegmentWidth), func(int) {})
+					})
+					captionText(c, t, hints[e.rulesIndex])
 				}
-				fieldLabel(c, t, locales.SubFieldRules(), "")
-				labels, hints := ruleTexts(service.ProfileSources[e.sourceIndex])
-				ui.Box(c).Disabled(e.busy || e.fileBusy || !e.sourceLoaded).Children(func() {
-					slidingSwitch(c, "rules", &e.rulesIndex, labels, dialogSwitchStyle(t, ruleSegmentWidth), func(int) {})
-				})
-				captionText(c, t, hints[e.rulesIndex])
-			}
-			if e.busy {
-				captionText(c, t, locales.SubApplying())
-			}
-			if e.err != "" {
-				ui.Text(c, e.err).FontSize(fontSecondary).TextColor(t.Danger)
-			}
+				if e.busy {
+					captionText(c, t, locales.SubApplying())
+				}
+				if e.err != "" {
+					errorBox(c, t, e.err)
+				}
+			})
 		})
 		submitDisabled := e.busy || e.fileBusy || !e.sourceLoaded
 		if local {
@@ -946,11 +951,30 @@ func (d *Dashboard) editorForm(c *ui.Context, t *ui.Theme) {
 		} else {
 			submitDisabled = submitDisabled || strings.TrimSpace(e.url) == ""
 		}
-		ui.Row(c).Gap(gapSmall).Justify(ui.End).Children(func() {
+		ui.Row(c).Gap(gapSmall).Justify(ui.End).Shrink(0).Children(func() {
 			button(c, buttonSpec{label: locales.Cancel(), style: softButton(t), disabled: e.busy}, func() { s.editorOpen = false })
 			button(c, buttonSpec{label: submit, style: primaryButton(t), busy: e.busy,
 				disabled: submitDisabled}, d.submitEditor)
 		})
+	})
+}
+
+// editorHeights is the tallest the editor's panel may be in this window, and
+// what its scrolling form has left under the fixed title and button rows: the
+// form's fields and the core's log can outgrow any window, and a panel that
+// grew with them would push its own buttons out of sight.
+func editorHeights(c *ui.Context) (panel float32, form float32) {
+	_, windowHeight := c.Size()
+	panel = windowHeight * dialogMaxHeightShare
+	return panel, max(editorFormMinHeight, panel-editorChromeHeight)
+}
+
+// errorBox is the editor's failure text: the summary the core's own log gives
+// up, in a box of its own so a long one scrolls instead of pushing the
+// dialog's buttons off the panel, and selectable so it can be copied out.
+func errorBox(c *ui.Context, t *ui.Theme, message string) {
+	ui.Scroll(c).MaxHeight(editorErrorHeight).Children(func() {
+		ui.Text(c, message).FontSize(fontSecondary).TextColor(t.Danger).Selectable()
 	})
 }
 
