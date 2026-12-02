@@ -330,8 +330,9 @@ type UnlockResult struct {
 type NodeView struct {
 	// Name is the proxy's full name, which selecting it sends to the core.
 	Name string
-	// Flag and Region place the node, such as "🇯🇵" and "日本"; both are "" for
-	// names without a flag.
+	// Flag and Region place the node, such as "🇯🇵" and "日本". A name that
+	// starts with no flag still gets the flag of the region it names, as
+	// "GB-1-02" does; both are "" when it names no region.
 	Flag   string
 	Region string
 	// Title is the name without its flag, region and the lines after "|", such
