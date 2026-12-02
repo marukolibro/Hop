@@ -2,7 +2,6 @@ package service
 
 import (
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/i18n"
@@ -22,30 +21,40 @@ func TestParseNodeRegionWithoutFlag(t *testing.T) {
 	withChineseLocale(t)
 
 	cases := []struct {
-		name   string
-		flag   string
-		region string
+		name string
+		flag string
 	}{
-		{"GB-1-02", "🇬🇧", "英国"},
-		{"FR-1-01", "🇫🇷", "法国"},
-		{"DE-1-01", "🇩🇪", "德国"},
-		{"US-0-05", "🇺🇸", "美国"},
-		{"Azure-MY", "🇲🇾", "马来西亚"},
-		{"UK-01", "🇬🇧", "英国"},
-		{"Russia-01", "🇷🇺", "Russia"},
-		{"越南3-X", "🇻🇳", "越南"},
-		{"日本高速01", "🇯🇵", "日本"},
-		{"Hong Kong 01", "🇭🇰", "Hong Kong"},
-		{"Japan 01", "🇯🇵", "Japan"},
-		{"United States 01", "🇺🇸", "United States"},
+		{"GB-1-02", "🇬🇧"},
+		{"FR-1-01", "🇫🇷"},
+		{"DE-1-01", "🇩🇪"},
+		{"US-0-05", "🇺🇸"},
+		{"US美国01", "🇺🇸"},
+		{"Azure-MY", "🇲🇾"},
+		{"【HK】01", "🇭🇰"},
+		{"UK-01", "🇬🇧"},
+		{"Russia-01", "🇷🇺"},
+		{"越南3-X", "🇻🇳"},
+		{"日本高速01", "🇯🇵"},
+		{"Hong Kong 01", "🇭🇰"},
+		{"Japan 01", "🇯🇵"},
+		{"United States 01", "🇺🇸"},
+		// The region a name starts with wins over a code further on.
+		{"日本-US解锁", "🇯🇵"},
+		{"香港 IPLC TR", "🇭🇰"},
+		// China first is where a line enters; what follows is where it leaves.
+		{"CN-HK-01", "🇭🇰"},
+		{"中国-香港 01", "🇭🇰"},
+		{"中国移动 JP", "🇯🇵"},
+		{"CN-01", "🇨🇳"},
+		{"中国01", "🇨🇳"},
 	}
 	for _, c := range cases {
 		node := ParseNode(c.name, nil)
-		if node.Flag != c.flag || node.Region != c.region {
-			t.Errorf("ParseNode(%q) = flag %q region %q, want %q %q", c.name, node.Flag, node.Region, c.flag, c.region)
+		if node.Flag != c.flag {
+			t.Errorf("ParseNode(%q) flag = %q, want %q", c.name, node.Flag, c.flag)
 		}
-		if node.Name != c.name || node.Title != c.name {
-			t.Errorf("ParseNode(%q) = name %q title %q, want both %q", c.name, node.Name, node.Title, c.name)
+		if node.Name != c.name || node.Title != c.name || NodeTitle(node) != c.name {
+			t.Errorf("ParseNode(%q) = name %q title %q shown as %q, want all %q", c.name, node.Name, node.Title, NodeTitle(node), c.name)
 		}
 	}
 }
@@ -55,7 +64,9 @@ func TestParseNodeRegionlessNameStaysOther(t *testing.T) {
 
 	// A name that names no region is not guessed into one: "USB" is not "US",
 	// and a lowercase word is no code at all.
-	for _, name := range []string{"高速01", "USB-01", "us-01", "Node-01", "Japanese 01"} {
+	for _, name := range []string{
+		"高速01", "USB-01", "us-01", "Node-01", "Japanese 01", "Trojan IN 443", "Node ID 7", "China Telecom 01", "--",
+	} {
 		node := ParseNode(name, nil)
 		if node.Flag != "" || node.Region != "" {
 			t.Errorf("ParseNode(%q) = flag %q region %q, want no region", name, node.Flag, node.Region)
@@ -111,8 +122,6 @@ func TestBuildGroupSharesOneRegion(t *testing.T) {
 }
 
 func TestLeadingRegionCodes(t *testing.T) {
-	withChineseLocale(t)
-
 	// The codes providers write as a name segment of their own.
 	codes := []string{
 		"HK", "TW", "JP", "SG", "KR", "US", "GB", "DE", "FR", "NL", "CA", "AU", "RU",
@@ -123,32 +132,21 @@ func TestLeadingRegionCodes(t *testing.T) {
 		if !known {
 			t.Fatalf("code %q carries no flag", code)
 		}
-		if gotFlag, gotRegion := nameRegion(code + "-1-01"); gotFlag != flag || gotRegion != countryNames[flag] {
-			t.Errorf("nameRegion(%s-1-01) = %q %q, want %q %q", code, gotFlag, gotRegion, flag, countryNames[flag])
+		if got := nameFlag(code + "-1-01"); got != flag {
+			t.Errorf("nameFlag(%s-1-01) = %q, want %q", code, got, flag)
 		}
 	}
 }
 
 func TestRegionWordsNameARegion(t *testing.T) {
-	withChineseLocale(t)
-
 	for _, word := range regionWords {
 		flag, known := countryFlags[word.code]
 		if !known {
 			t.Errorf("region word %q names code %q, which no flag carries", word.word, word.code)
 			continue
 		}
-		// A word spelled as a code, as UK is, reads as the name of its
-		// region; any other word keeps the provider's wording.
-		want := word.word
-		if len(word.word) == 2 && word.word == strings.ToUpper(word.word) {
-			want = regionName(flag, true)
+		if got := nameFlag(word.word); got != flag {
+			t.Errorf("nameFlag(%q) = %q, want %q", word.word, got, flag)
 		}
-		if gotFlag, gotRegion := nameRegion(word.word); gotFlag != flag || gotRegion != want {
-			t.Errorf("nameRegion(%q) = %q %q, want %q %q", word.word, gotFlag, gotRegion, flag, want)
-		}
-	}
-	if flag, region := nameRegion("UK-01"); flag != countryFlags["GB"] || region != "英国" {
-		t.Errorf("nameRegion(UK-01) = %q %q, want the British region", flag, region)
 	}
 }

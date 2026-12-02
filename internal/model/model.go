@@ -332,7 +332,8 @@ type NodeView struct {
 	Name string
 	// Flag and Region place the node, such as "🇯🇵" and "日本". A name that
 	// starts with no flag still gets the flag of the region it names, as
-	// "GB-1-02" does; both are "" when it names no region.
+	// "GB-1-02" does, and "" for Region: its Title says the region already.
+	// Both are "" when it names no region.
 	Flag   string
 	Region string
 	// Title is the name without its flag, region and the lines after "|", such

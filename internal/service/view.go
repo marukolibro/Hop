@@ -148,8 +148,11 @@ func buildGroup(g model.ProxyGroup, groups map[string]model.ProxyGroup, snapshot
 		// names only its region; a name that names neither joins the
 		// profiles Hop cannot place.
 		key, label := node.Flag, node.Region
-		if key == "" {
+		switch {
+		case key == "":
 			key, label = locales.SidebarOther(), locales.SidebarOther()
+		case label == "":
+			label = regionName(node.Flag, true)
 		}
 		i, known := regionIndex[key]
 		if !known {
@@ -206,7 +209,13 @@ func pickLabel(selected string) string {
 	if node.Flag == "" {
 		return selected
 	}
-	return strings.TrimSpace(node.Flag + " " + node.Region + " " + node.Title)
+	return strings.TrimSpace(node.Flag + " " + NodeTitle(node))
+}
+
+// NodeTitle names a node by its region and title, as "Hong Kong 01". A name
+// without a leading flag is a title that says its region itself.
+func NodeTitle(node model.NodeView) string {
+	return strings.TrimSpace(node.Region + " " + node.Title)
 }
 
 // optionNode describes an option that is not a proxy: a group shows the
@@ -230,7 +239,7 @@ func optionNode(name string, groups map[string]model.ProxyGroup, snapshot model.
 		return node
 	}
 	picked := ParseNode(pick, snapshot.Delays)
-	node.Via = strings.TrimSpace(picked.Flag + " " + picked.Region + " " + picked.Title)
+	node.Via = strings.TrimSpace(picked.Flag + " " + NodeTitle(picked))
 	if picked.PlanNote {
 		node.Via = locales.PlanInfoNode()
 	}
@@ -282,7 +291,7 @@ func ParseNode(name string, delays map[string]int) model.NodeView {
 			node.Region = regionName(flag, true)
 		}
 	default:
-		node.Flag, node.Region = nameRegion(title)
+		node.Flag = nameFlag(title)
 	}
 	for _, part := range parts[1:] {
 		part = strings.TrimSpace(part)
@@ -314,55 +323,62 @@ func splitRegion(title string) (string, string) {
 	return title, ""
 }
 
-// nameRegion finds the region a name without a leading flag places itself in:
-// the region word it starts with, as "日本高速01" and "Japan 01", or an alpha-2
-// code that stands as a word of its own, as "GB-1-02" and "Azure-MY". A word
-// stays the region's name, as it does after a flag; a code gives the name of
-// the region it stands for. Both are "" when the name says no region, which
-// is not guessed.
-func nameRegion(name string) (flag, region string) {
-	// A code comes first, so that UK reads as the name of GB rather than as
-	// the word it is spelled with.
-	if flag, ok := leadingRegionCode(name); ok {
-		return flag, regionName(flag, true)
+// nameFlag finds the flag of the region a name without a leading flag places
+// itself in: the alpha-2 code or the region word it starts with, as "GB-1-02"
+// and "日本高速01", or else a code it ends with, as "Azure-MY". A code in the
+// middle is as likely another word ("Trojan IN 443"), so it says nothing. A
+// name that starts with China says where its line enters, so what follows says
+// where it leaves, as "CN-HK-01" does, unless that is only a number. It is ""
+// when the name says no region, which is not guessed.
+func nameFlag(name string) string {
+	segments := strings.FieldsFunc(name, nameSeparator)
+	if len(segments) == 0 {
+		return ""
 	}
-	if word, code, ok := leadingRegionWord(name); ok {
-		return countryFlags[code], word
+	name = strings.TrimLeftFunc(name, nameSeparator)
+	// A code comes before the words, so that UK reads as GB.
+	code := asciiPrefix(name)
+	word := code
+	if _, known := countryFlags[code]; !known {
+		word, code = leadingRegionWord(name)
 	}
-	return "", ""
+	switch rest := strings.TrimLeftFunc(name[len(word):], nameSeparator); {
+	case code == "CN" && rest != "" && !(rest[0] >= '0' && rest[0] <= '9'):
+		return nameFlag(rest)
+	case code == "":
+		code = segments[len(segments)-1]
+	}
+	return countryFlags[code]
+}
+
+// nameSeparator says whether r parts the words of a node's name.
+func nameSeparator(r rune) bool {
+	return !unicode.IsLetter(r) && !unicode.IsDigit(r)
 }
 
 // leadingRegionWord returns the region word a name starts with and the code of
 // the region it stands for. An English word must end where another letter
 // begins, so "Japanese" is not "Japan"; a Chinese word may run on into digits
 // or text, as "越南3-X" and "日本高速01" do.
-func leadingRegionWord(name string) (word, code string, ok bool) {
+func leadingRegionWord(name string) (word, code string) {
 	for _, region := range regionWords {
 		rest, found := strings.CutPrefix(name, region.word)
 		if !found || (rest != "" && asciiLetter(region.word[len(region.word)-1]) && asciiLetter(rest[0])) {
 			continue
 		}
-		return region.word, region.code, true
+		return region.word, region.code
 	}
-	return "", "", false
+	return "", ""
 }
 
-// leadingRegionCode returns the flag of the first alpha-2 code that stands as
-// a word of name, words being runs of letters and digits: "GB-1-02" and
-// "Azure-MY" name a region, "Russia", "USB" and "us" name none.
-func leadingRegionCode(name string) (string, bool) {
-	for _, segment := range strings.FieldsFunc(name, splitCodeWord) {
-		if flag, known := countryFlags[segment]; known {
-			return flag, true
-		}
+// asciiPrefix is the ASCII letters and digits a name starts with, as "US" of
+// "US美国01".
+func asciiPrefix(name string) string {
+	end := strings.IndexFunc(name, func(r rune) bool { return r > unicode.MaxASCII || nameSeparator(r) })
+	if end < 0 {
+		return name
 	}
-	return "", false
-}
-
-// splitCodeWord splits a name where no code can stand: the words a code is
-// looked for in are runs of ASCII letters and digits.
-func splitCodeWord(r rune) bool {
-	return !(r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9')
+	return name[:end]
 }
 
 func asciiLetter(b byte) bool {
