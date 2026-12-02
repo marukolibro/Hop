@@ -1166,12 +1166,15 @@ func (d *Dashboard) header(c *ui.Context, t *ui.Theme) {
 			pageTabs(c, t, locales.PageSwitchLabel(), &d.page, pageLabels(), func(int) {
 				d.subscription.managing = false
 			})
-			ui.Box(c).Grow(1)
-			ui.Row(c.Key("headerRight")).Gap(gapSmall).AlignItems(ui.Center).Children(func() {
+			// The right side takes what the tabs leave. Where that is too little
+			// (a narrow window, a longer language, a long name), the
+			// subscription's name gives way, down to its chevron; the status
+			// and the port stay whole, as saying them is the header's job.
+			ui.Row(c.Key("headerRight")).Grow(1).Basis(0).MinWidth(0).Justify(ui.End).Gap(gapSmall).AlignItems(ui.Center).Children(func() {
 				d.headerSubscriptionPill(c, t)
 				// Every page shows whether Hop carries the traffic; the switches
 				// themselves live on the home page's floating dock.
-				ui.Row(c.Key("headerStatus")).Height(homeHeaderPillHeight).Padding(0, 11).Gap(gapSmall).
+				ui.Row(c.Key("headerStatus")).Shrink(0).Height(homeHeaderPillHeight).Padding(0, 11).Gap(gapSmall).
 					Radius(homeHeaderPillHeight / 2).AlignItems(ui.Center).Background(horizonPillIdle(t)).Children(func() {
 					statusDot(c, d.statusColor(t), d.proxying())
 					mutedText(c, t, d.statusText()).MaxLines(1)

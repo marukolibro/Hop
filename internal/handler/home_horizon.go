@@ -63,8 +63,11 @@ func (d *Dashboard) headerSubscriptionPill(c *ui.Context, t *ui.Theme) {
 			meta = d.subscriptionShortMeta(active)
 		}
 	}
+	// A ButtonBase does not shrink by itself: Shrink(1) and MinWidth(0) here
+	// and on the name let the header shorten the name rather than push the
+	// status out of the window.
 	b := ui.ButtonBase(c.Key("headerSubPill")).Label(locales.HomeSwitchSubscription()).
-		Height(homeHeaderPillHeight).Padding(0, 10).Gap(gapTight).
+		Shrink(1).MinWidth(0).Height(homeHeaderPillHeight).Padding(0, 10).Gap(gapTight).
 		Radius(homeHeaderPillHeight / 2).AlignItems(ui.Center).Cursor(ui.CursorPointer)
 	fill, line, ink := horizonPillIdle(t), ui.Transparent, t.Text
 	switch {
@@ -83,7 +86,7 @@ func (d *Dashboard) headerSubscriptionPill(c *ui.Context, t *ui.Theme) {
 	})
 	b.Children(func() {
 		ui.Text(c, label).FontSize(fontSecondary).FontWeight(weightSemibold).TextColor(ink).
-			MaxLines(1).MaxWidth(120).Translate(0, -opticalLift)
+			MaxLines(1).MaxWidth(120).MinWidth(0).Translate(0, -opticalLift)
 		if meta != "" {
 			captionText(c, t, meta).FontFeatures("tnum").NoWrap().Translate(0, -opticalLift)
 		}
