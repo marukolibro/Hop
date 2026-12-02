@@ -556,16 +556,6 @@ func (msgs Messages) AppUpdateNewVersion(version string) string {
 	return Catalog.Format(msgs.locale, "appUpdateNewVersion", map[string]any{"version": version})
 }
 
-// AppVersion says "Version"
-// in the language the app shows.
-func AppVersion() string { return In(i18n.Locale()).AppVersion() }
-
-// AppVersion says "Version"
-// in the language of msgs.
-func (msgs Messages) AppVersion() string {
-	return Catalog.Format(msgs.locale, "appVersion", nil)
-}
-
 // BadgeInUse says "In use"
 // in the language the app shows.
 func BadgeInUse() string { return In(i18n.Locale()).BadgeInUse() }
@@ -1194,11 +1184,11 @@ func (msgs Messages) FakeIPNone() string {
 	return Catalog.Format(msgs.locale, "fakeIPNone", nil)
 }
 
-// FakeIPNote says "Names that get their real address under TUN instead of a fake one (198.18.x.x). Add one when an app can't connect und…"
+// FakeIPNote says "Under TUN these names get their real address, not a fake 198.18.x.x one. Add one when an app can't connect under TUN.…"
 // in the language the app shows.
 func FakeIPNote() string { return In(i18n.Locale()).FakeIPNote() }
 
-// FakeIPNote says "Names that get their real address under TUN instead of a fake one (198.18.x.x). Add one when an app can't connect und…"
+// FakeIPNote says "Under TUN these names get their real address, not a fake 198.18.x.x one. Add one when an app can't connect under TUN.…"
 // in the language of msgs.
 func (msgs Messages) FakeIPNote() string {
 	return Catalog.Format(msgs.locale, "fakeIPNote", nil)
@@ -1674,11 +1664,11 @@ func (msgs Messages) LanFirewallNote() string {
 	return Catalog.Format(msgs.locale, "lanFirewallNote", nil)
 }
 
-// LanIntro says "Let phones and computers on the same network get online through this computer. On the other device, enter the proxy a…"
+// LanIntro says "Let phones and computers on the same network get online through this computer"
 // in the language the app shows.
 func LanIntro() string { return In(i18n.Locale()).LanIntro() }
 
-// LanIntro says "Let phones and computers on the same network get online through this computer. On the other device, enter the proxy a…"
+// LanIntro says "Let phones and computers on the same network get online through this computer"
 // in the language of msgs.
 func (msgs Messages) LanIntro() string {
 	return Catalog.Format(msgs.locale, "lanIntro", nil)
@@ -1714,11 +1704,11 @@ func (msgs Messages) LanPassword() string {
 	return Catalog.Format(msgs.locale, "lanPassword", nil)
 }
 
-// LanProtocols says "Both HTTP and SOCKS5 are supported"
+// LanProtocols says "Enter it in the other device's network settings. HTTP and SOCKS5 both work"
 // in the language the app shows.
 func LanProtocols() string { return In(i18n.Locale()).LanProtocols() }
 
-// LanProtocols says "Both HTTP and SOCKS5 are supported"
+// LanProtocols says "Enter it in the other device's network settings. HTTP and SOCKS5 both work"
 // in the language of msgs.
 func (msgs Messages) LanProtocols() string {
 	return Catalog.Format(msgs.locale, "lanProtocols", nil)
@@ -2576,11 +2566,11 @@ func (msgs Messages) SettingsAppearance() string {
 	return Catalog.Format(msgs.locale, "settingsAppearance", nil)
 }
 
-// SettingsAutoUpdate says "Auto update"
+// SettingsAutoUpdate says "Update subscriptions"
 // in the language the app shows.
 func SettingsAutoUpdate() string { return In(i18n.Locale()).SettingsAutoUpdate() }
 
-// SettingsAutoUpdate says "Auto update"
+// SettingsAutoUpdate says "Update subscriptions"
 // in the language of msgs.
 func (msgs Messages) SettingsAutoUpdate() string {
 	return Catalog.Format(msgs.locale, "settingsAutoUpdate", nil)
@@ -2666,16 +2656,6 @@ func (msgs Messages) SettingsInterface() string {
 	return Catalog.Format(msgs.locale, "settingsInterface", nil)
 }
 
-// SettingsLan says "LAN"
-// in the language the app shows.
-func SettingsLan() string { return In(i18n.Locale()).SettingsLan() }
-
-// SettingsLan says "LAN"
-// in the language of msgs.
-func (msgs Messages) SettingsLan() string {
-	return Catalog.Format(msgs.locale, "settingsLan", nil)
-}
-
 // SettingsLanguage says "Language"
 // in the language the app shows.
 func SettingsLanguage() string { return In(i18n.Locale()).SettingsLanguage() }
@@ -2746,14 +2726,24 @@ func (msgs Messages) SettingsMenuBarSpeedNote() string {
 	return Catalog.Format(msgs.locale, "settingsMenuBarSpeedNote", nil)
 }
 
-// SettingsNetwork says "Network"
+// SettingsProxy says "Proxy"
 // in the language the app shows.
-func SettingsNetwork() string { return In(i18n.Locale()).SettingsNetwork() }
+func SettingsProxy() string { return In(i18n.Locale()).SettingsProxy() }
 
-// SettingsNetwork says "Network"
+// SettingsProxy says "Proxy"
 // in the language of msgs.
-func (msgs Messages) SettingsNetwork() string {
-	return Catalog.Format(msgs.locale, "settingsNetwork", nil)
+func (msgs Messages) SettingsProxy() string {
+	return Catalog.Format(msgs.locale, "settingsProxy", nil)
+}
+
+// SettingsRules says "Rules"
+// in the language the app shows.
+func SettingsRules() string { return In(i18n.Locale()).SettingsRules() }
+
+// SettingsRules says "Rules"
+// in the language of msgs.
+func (msgs Messages) SettingsRules() string {
+	return Catalog.Format(msgs.locale, "settingsRules", nil)
 }
 
 // SettingsStartup says "Startup and menu bar"
@@ -2766,14 +2756,14 @@ func (msgs Messages) SettingsStartup() string {
 	return Catalog.Format(msgs.locale, "settingsStartup", nil)
 }
 
-// SettingsSubscriptionsRules says "Subscriptions and rules"
+// SettingsSubscriptionsNodes says "Subscriptions and nodes"
 // in the language the app shows.
-func SettingsSubscriptionsRules() string { return In(i18n.Locale()).SettingsSubscriptionsRules() }
+func SettingsSubscriptionsNodes() string { return In(i18n.Locale()).SettingsSubscriptionsNodes() }
 
-// SettingsSubscriptionsRules says "Subscriptions and rules"
+// SettingsSubscriptionsNodes says "Subscriptions and nodes"
 // in the language of msgs.
-func (msgs Messages) SettingsSubscriptionsRules() string {
-	return Catalog.Format(msgs.locale, "settingsSubscriptionsRules", nil)
+func (msgs Messages) SettingsSubscriptionsNodes() string {
+	return Catalog.Format(msgs.locale, "settingsSubscriptionsNodes", nil)
 }
 
 // SettingsSubtitle says "Set Hop up your way and let it run quietly"
@@ -2844,16 +2834,6 @@ func SettingsTimeoutNote() string { return In(i18n.Locale()).SettingsTimeoutNote
 // in the language of msgs.
 func (msgs Messages) SettingsTimeoutNote() string {
 	return Catalog.Format(msgs.locale, "settingsTimeoutNote", nil)
-}
-
-// SettingsTun says "TUN"
-// in the language the app shows.
-func SettingsTun() string { return In(i18n.Locale()).SettingsTun() }
-
-// SettingsTun says "TUN"
-// in the language of msgs.
-func (msgs Messages) SettingsTun() string {
-	return Catalog.Format(msgs.locale, "settingsTun", nil)
 }
 
 // SidebarAuto says "Auto"

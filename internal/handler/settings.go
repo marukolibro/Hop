@@ -279,8 +279,9 @@ func (d *Dashboard) settingsPage(c *ui.Context, t *ui.Theme) {
 				}
 
 				// The groups go by what the user is doing, in the order a
-				// first run goes: how Hop looks, how it starts, how it
-				// reaches the network, then what its rules and its core are.
+				// first run goes: how Hop looks, how it starts, how other
+				// programs reach it, how its nodes are kept and measured,
+				// then what its rules and its core are.
 				interfaceRows := []func(){themeRow}
 				// The Hack theme is one fixed look: no light or dark, no glass.
 				if s.settings.Theme != model.ThemeHack {
@@ -292,16 +293,16 @@ func (d *Dashboard) settingsPage(c *ui.Context, t *ui.Theme) {
 				interfaceRows = append(interfaceRows, languageRow)
 				settingsGroup(c, t, locales.SettingsInterface(), interfaceRows...)
 				settingsGroup(c, t, locales.SettingsStartup(), launchRow, menuBarSpeedRow, globalShortcutsRow)
-				settingsGroup(c, t, locales.SettingsNetwork(), d.portRow(c, t), d.proxyBypassRow(c, t), terminalProxyRow, timeoutRow, delayURLRow)
-				settingsGroup(c, t, locales.SettingsLan(), d.lanRows(c, t)...)
-				settingsGroup(c, t, locales.SettingsSubscriptionsRules(), subscriptionUpdateRow, d.geodataRow(c, t))
-				settingsGroup(c, t, locales.SettingsCustomRules(), d.customRulesRows(c, t)...)
-				settingsGroup(c, t, locales.SettingsTun(), d.fakeIPRows(c, t)...)
-				aboutRows := []func(){}
+				// LAN access goes last: turned on, it opens rows of its own.
+				proxyRows := append([]func(){d.portRow(c, t), d.proxyBypassRow(c, t), terminalProxyRow}, d.fakeIPRows(c, t)...)
+				settingsGroup(c, t, locales.SettingsProxy(), append(proxyRows, d.lanRows(c, t)...)...)
+				settingsGroup(c, t, locales.SettingsSubscriptionsNodes(), subscriptionUpdateRow, timeoutRow, delayURLRow)
+				settingsGroup(c, t, locales.SettingsRules(), append([]func(){d.geodataRow(c, t)}, d.customRulesRows(c, t)...)...)
+				aboutRows := []func(){d.appVersionRow(c, t)}
 				if d.core.loaded {
 					aboutRows = append(append(append(aboutRows, d.coreRows(c, t)...), d.helperRows(c, t)...), d.memoryRow(c, t))
 				}
-				settingsGroup(c, t, locales.SettingsCoreAbout(), append(aboutRows, d.appVersionRow(c, t))...)
+				settingsGroup(c, t, locales.SettingsCoreAbout(), aboutRows...)
 				mutedText(c, t, locales.SettingsLicense()).AlignSelf(ui.Center)
 			})
 		})
@@ -311,8 +312,9 @@ func (d *Dashboard) settingsPage(c *ui.Context, t *ui.Theme) {
 // settingsGroup is a titled card of rows, as the design's setting-list.
 func settingsGroup(c *ui.Context, t *ui.Theme, title string, rows ...func()) ui.Element {
 	return ui.Column(c.Key(title)).Gap(10).Children(func() {
-		mutedText(c, t, title).FontWeight(weightMedium).Padding(0, 14)
-		panelCard(c, t).Padding(0, 16).Children(func() {
+		// The title starts where the rows' text does.
+		mutedText(c, t, title).FontWeight(weightMedium).Padding(0, gapLarge)
+		panelCard(c, t).Padding(0, gapLarge).Children(func() {
 			for i, row := range rows {
 				if i > 0 {
 					horizontalHairline(c, t)

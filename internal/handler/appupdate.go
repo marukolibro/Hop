@@ -89,58 +89,60 @@ func (d *Dashboard) beginAppInstall() {
 	}()
 }
 
-// appVersionRow shows the running version and the update controls: 检查更新
-// when nothing newer is known, the new version and 更新并重启 when one is,
-// and a progress bar while the download runs. A build that cannot update
-// itself shows why in short Chinese and offers neither button.
+// appVersionRow is Hop's own row, laid out as the core's: the mark, the
+// running version, and the update controls: 检查更新 when nothing newer is
+// known, the new version and 更新并重启 when one is, and a progress bar while
+// the download runs. A build that cannot update itself says why and offers
+// neither button.
 func (d *Dashboard) appVersionRow(c *ui.Context, t *ui.Theme) func() {
 	s := &d.appUpdate
 	return func() {
-		note := ""
-		if !s.enabled {
-			note = s.disabledReason
-			if note == "" {
-				note = locales.AppUpdateBlocked()
-			}
-		} else if s.checked && !s.update.Available {
-			note = locales.CoreUpToDate()
+		version := d.appVersion
+		if version == "" {
+			version = locales.AppDevBuild()
 		}
-		settingRow(c, t, locales.AppVersion(), note, func() {
-			ui.Column(c.Key("app-version")).Gap(gapSmall).AlignItems(ui.End).Children(func() {
-				ui.Row(c).Gap(gapMedium).AlignItems(ui.Center).Children(func() {
-					version := d.appVersion
-					if version == "" {
-						version = locales.AppDevBuild()
+		ui.Column(c.Key("app-version")).Gap(gapSmall).Children(func() {
+			ui.Row(c).Gap(gapMedium).AlignItems(ui.Center).Children(func() {
+				accentTile(c, t, func() { hopMark(c, cardIconGlyph, solidInk(t.Accent), markRun{}) })
+				ui.Column(c).Grow(1).Basis(0).Gap(gapLine).Children(func() {
+					ui.Row(c).Gap(gapSmall).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, "Hop").FontSize(fontBody).FontWeight(weightSemibold)
+						ui.Text(c, version).FontSize(fontBody).FontWeight(weightMedium).FontFeatures("tnum").TextColor(t.TextMuted)
+					})
+					switch {
+					case !s.enabled && s.disabledReason != "":
+						mutedText(c, t, s.disabledReason)
+					case !s.enabled:
+						mutedText(c, t, locales.AppUpdateBlocked())
+					case s.update.Available:
+						ui.Text(c, locales.AppUpdateNewVersion(s.update.Version)).FontSize(fontSecondary).FontWeight(weightMedium).
+							TextColor(accentInk(t))
+					case s.checked:
+						mutedText(c, t, locales.CoreUpToDate())
 					}
-					mutedText(c, t, "Hop "+version).NoWrap().FontFeatures("tnum")
-					if s.update.Available {
-						ui.Text(c, locales.AppUpdateNewVersion(s.update.Version)).FontSize(fontBody).FontWeight(weightMedium).
-							TextColor(accentInk(t)).NoWrap()
-						if s.enabled {
-							label := locales.UpdateAndRestart()
-							if s.updating {
-								label = locales.Updating()
-							}
-							button(c, buttonSpec{label: label, style: primaryButton(t), busy: s.updating,
-								disabled: d.controlsLocked()}, d.beginAppInstall)
-						}
-						return
+				})
+				switch {
+				case !s.enabled:
+				case s.update.Available:
+					label := locales.UpdateAndRestart()
+					if s.updating {
+						label = locales.Updating()
 					}
-					if !s.enabled {
-						return
-					}
+					button(c, buttonSpec{label: label, style: primaryButton(t), busy: s.updating,
+						disabled: d.controlsLocked()}, d.beginAppInstall)
+				default:
 					label := locales.CheckForUpdates()
 					if s.checking {
 						label = locales.Checking()
 					}
-					button(c, buttonSpec{label: label, style: mainSoftButton(t), busy: s.checking,
+					button(c, buttonSpec{label: label, icon: iconRefresh, style: mainSoftButton(t), busy: s.checking,
 						disabled: d.controlsLocked()}, d.beginAppCheck)
-				})
-				if s.updating && s.progressTotal > 0 {
-					ratio := float32(s.progressDone) / float32(s.progressTotal)
-					progressBar(c, t, max(0, min(1, ratio)), t.Accent)
 				}
 			})
+			if s.updating && s.progressTotal > 0 {
+				ratio := float32(s.progressDone) / float32(s.progressTotal)
+				progressBar(c, t, max(0, min(1, ratio)), t.Accent)
+			}
 		})
 	}
 }

@@ -369,27 +369,23 @@ func (d *Dashboard) beginRuleSave(next []model.CustomRule, fromEditor bool, succ
 	}()
 }
 
-// customRulesRows are the settings rows of the custom rules: one per rule,
-// then the footer row carrying import/export and the add button.
+// customRulesRows are the settings rows of the custom rules: the named row
+// carrying import/export and the add button, then one per rule.
 func (d *Dashboard) customRulesRows(c *ui.Context, t *ui.Theme) []func() {
 	r := &d.rules
 	rows := make([]func(), 0, len(r.rules)+1)
-	for i, rule := range r.rules {
-		rows = append(rows, d.customRuleRow(c, t, i, rule))
-	}
 	rows = append(rows, func() {
-		ui.Row(c.Key("rules-add")).Gap(gapMedium).AlignItems(ui.Center).MinHeight(switchHeight).Children(func() {
-			note := locales.RulesOrderNote()
-			switch {
-			case r.failed:
-				note = locales.RulesReadFailed()
-			case !r.loaded:
-				note = locales.RulesReading()
-			case len(r.rules) == 0:
-				note = locales.RulesEmpty()
-			}
-			mutedText(c, t, note).Grow(1).Basis(0)
-			ui.Row(c).Gap(gapSmall).AlignItems(ui.Center).Children(func() {
+		note := locales.RulesOrderNote()
+		switch {
+		case r.failed:
+			note = locales.RulesReadFailed()
+		case !r.loaded:
+			note = locales.RulesReading()
+		case len(r.rules) == 0:
+			note = locales.RulesEmpty()
+		}
+		settingRow(c, t, locales.SettingsCustomRules(), note, func() {
+			ui.Row(c.Key("rules-actions")).Gap(gapSmall).AlignItems(ui.Center).Children(func() {
 				button(c, buttonSpec{label: locales.RulesImport(), icon: iconUpload, style: mainSoftButton(t),
 					disabled: d.controlsLocked() || !r.loaded || r.busy || r.ioBusy}, d.importCustomRules)
 				button(c, buttonSpec{label: locales.RulesExport(), icon: iconDownload, style: mainSoftButton(t),
@@ -399,6 +395,9 @@ func (d *Dashboard) customRulesRows(c *ui.Context, t *ui.Theme) []func() {
 			})
 		})
 	})
+	for i, rule := range r.rules {
+		rows = append(rows, d.customRuleRow(c, t, i, rule))
+	}
 	return rows
 }
 

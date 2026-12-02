@@ -110,7 +110,7 @@ func (d *Dashboard) coreRows(c *ui.Context, t *ui.Theme) []func() {
 	s := &d.core
 	rows := []func(){func() {
 		ui.Row(c.Key("core")).Gap(gapMedium).AlignItems(ui.Center).Children(func() {
-			coreTile(c, t)
+			accentIconTile(c, t, iconCore)
 			ui.Column(c).Grow(1).Basis(0).Gap(gapLine).Children(func() {
 				ui.Row(c).Gap(gapSmall).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, "mihomo").FontSize(fontBody).FontWeight(weightSemibold)
@@ -156,11 +156,17 @@ func (d *Dashboard) memoryRow(c *ui.Context, t *ui.Theme) func() {
 	}
 }
 
-// coreTile is the core's icon on a soft square, in the accent.
-func coreTile(c *ui.Context, t *ui.Theme) {
+// accentTile is the soft accent square that leads a settings row naming one
+// part of Hop: the app, its core, its helper.
+func accentTile(c *ui.Context, t *ui.Theme, glyph func()) {
 	ui.Box(c.Key("tile")).Width(cardIconTile).Height(cardIconTile).Radius(radiusControl).Center().
-		Background(t.Accent.Alpha(0.09)).Children(func() {
-		ui.Icon(c, iconCore).Width(cardIconGlyph).Height(cardIconGlyph).TextColor(t.Accent)
+		Background(t.Accent.Alpha(0.09)).Children(glyph)
+}
+
+// accentIconTile is accentTile with icon in the accent.
+func accentIconTile(c *ui.Context, t *ui.Theme, icon *ui.SVG) {
+	accentTile(c, t, func() {
+		ui.Icon(c, icon).Width(cardIconGlyph).Height(cardIconGlyph).TextColor(t.Accent)
 	})
 }
 

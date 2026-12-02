@@ -154,10 +154,10 @@ Three ways to import a profile:
 
 ### 2. Traffic capture & shortcuts
 
-- **System proxy**: Toggle from the floating dock for browsers and desktop apps; customize extra bypass domains, wildcards, or CIDRs in **Settings → Network → System proxy bypass list**.
-- **Terminal proxy**: Copy the shell export command from the menu bar header or **Settings → Network → Terminal proxy** (default mixed port `127.0.0.1:17890`, configurable live).
+- **System proxy**: Toggle from the floating dock for browsers and desktop apps; customize extra bypass domains, wildcards, or CIDRs in **Settings → Proxy → System proxy bypass list**.
+- **Terminal proxy**: Copy the shell export command from the menu bar header or **Settings → Proxy → Terminal proxy** (default mixed port `127.0.0.1:17890`, configurable live).
 - **TUN mode**: Captures all system traffic including terminals and games. Prompts once to install a lightweight privileged helper (macOS LaunchDaemon / Windows service); afterwards, toggling TUN reloads the same core without dropping ports, and the helper can be uninstalled anytime in Settings.
-- **LAN access**: Enable in **Settings → LAN** to share the HTTP / SOCKS5 proxy with private-network devices (random username/password required by default).
+- **LAN access**: Enable in **Settings → Proxy → Allow LAN devices** to share the HTTP / SOCKS5 proxy with private-network devices (random username/password required by default).
 - **Global shortcuts** (off by default, enable in **Settings → Startup and menu bar**):
 
 | Action | macOS | Windows |
@@ -168,13 +168,13 @@ Three ways to import a profile:
 
 ### 3. Custom rules & JSON backup
 
-Custom rules run ahead of all subscription rules. Manage them in **Settings → Custom rules**, or click **+** on any row in **Activity → Connections**.
+Custom rules run ahead of all subscription rules. Manage them in **Settings → Rules → Custom rules**, or click **+** on any row in **Activity → Connections**.
 
 - Supported types: `DOMAIN-SUFFIX`, `DOMAIN`, `DOMAIN-KEYWORD`, `IP-CIDR`, `PROCESS-NAME`.
 - Targets: `DIRECT`, `PROXY`, `REJECT`, or **any named policy group** in your active profile.
 - Supports in-place editing, enable/disable toggles, reordering, and automatic closing of affected active connections so changes apply immediately.
 
-Use **Export** and **Import** in **Settings → Custom rules** to back up or sync rules as JSON. Both the versioned object format below and a plain JSON array `[...]` are supported:
+Use **Export** and **Import** in **Settings → Rules → Custom rules** to back up or sync rules as JSON. Both the versioned object format below and a plain JSON array `[...]` are supported:
 
 ```json
 {
@@ -232,9 +232,9 @@ Use **Export** and **Import** in **Settings → Custom rules** to back up or syn
 - **TUN won't turn on?**
   Another VPN or proxy client holds the default routes. Turn off its TUN first; Hop never steals routes.
 - **An app can't connect under TUN (e.g. Tailscale)?**
-  TUN answers DNS with Fake-IPs (`198.18.x.x`). Add the domain under **Settings → TUN → Fake-IP exceptions** (`example.com`, `*.example.com`, or `+.example.com`) to return real IPs without changing routes.
+  TUN answers DNS with Fake-IPs (`198.18.x.x`). Add the domain under **Settings → Proxy → Fake-IP exceptions** (`example.com`, `*.example.com`, or `+.example.com`) to return real IPs without changing routes.
 - **Port conflict with another app?**
-  Default ports (`17890` / `19090` / `17853`) already avoid other Clash clients, and the mixed port can be changed live in **Settings → Network → Proxy port**.
+  Default ports (`17890` / `19090` / `17853`) already avoid other Clash clients, and the mixed port can be changed live in **Settings → Proxy → Proxy port**.
 - **Does Hop support merge scripts?**
   No, by design — Hop keeps configuration predictable using built-in smart rules and custom rules.
 

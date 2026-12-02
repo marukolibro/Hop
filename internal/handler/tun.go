@@ -256,10 +256,7 @@ func (d *Dashboard) helperRows(c *ui.Context, t *ui.Theme) []func() {
 	}
 	return []func(){func() {
 		ui.Row(c.Key("helper")).Gap(gapMedium).AlignItems(ui.Center).Children(func() {
-			ui.Box(c.Key("tile")).Width(cardIconTile).Height(cardIconTile).Radius(radiusControl).Center().
-				Background(t.Accent.Alpha(0.09)).Children(func() {
-				ui.Icon(c, iconShieldCheck).Width(cardIconGlyph).Height(cardIconGlyph).TextColor(t.Accent)
-			})
+			accentIconTile(c, t, iconShieldCheck)
 			ui.Column(c).Grow(1).Basis(0).Gap(gapLine).Children(func() {
 				ui.Text(c, locales.HelperTitle()).FontSize(fontBody).FontWeight(weightSemibold)
 				mutedText(c, t, note)
