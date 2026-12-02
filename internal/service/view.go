@@ -48,6 +48,24 @@ var regionWords = sortedLongestFirst([]regionWord{
 	{"Switzerland", "CH"},
 })
 
+// placeWords are regionWords and the cities providers name nodes after. A city
+// places a name without a flag; after a flag it is part of the node's title.
+var placeWords = sortedLongestFirst(slices.Concat(regionWords, []regionWord{
+	{"东京", "JP"}, {"大阪", "JP"}, {"首尔", "KR"}, {"台北", "TW"}, {"洛杉矶", "US"}, {"圣何塞", "US"},
+	{"硅谷", "US"}, {"西雅图", "US"}, {"纽约", "US"}, {"芝加哥", "US"}, {"达拉斯", "US"}, {"伦敦", "GB"},
+	{"法兰克福", "DE"}, {"巴黎", "FR"}, {"阿姆斯特丹", "NL"}, {"多伦多", "CA"}, {"温哥华", "CA"},
+	{"悉尼", "AU"}, {"墨尔本", "AU"}, {"莫斯科", "RU"}, {"孟买", "IN"}, {"伊斯坦布尔", "TR"},
+	{"吉隆坡", "MY"}, {"曼谷", "TH"}, {"马尼拉", "PH"}, {"胡志明", "VN"}, {"河内", "VN"},
+	{"圣保罗", "BR"}, {"雅加达", "ID"}, {"苏黎世", "CH"},
+	{"Tokyo", "JP"}, {"Osaka", "JP"}, {"Seoul", "KR"}, {"Taipei", "TW"}, {"Los Angeles", "US"},
+	{"San Jose", "US"}, {"Silicon Valley", "US"}, {"Seattle", "US"}, {"New York", "US"},
+	{"Chicago", "US"}, {"Dallas", "US"}, {"London", "GB"}, {"Frankfurt", "DE"}, {"Paris", "FR"},
+	{"Amsterdam", "NL"}, {"Toronto", "CA"}, {"Vancouver", "CA"}, {"Sydney", "AU"},
+	{"Melbourne", "AU"}, {"Moscow", "RU"}, {"Mumbai", "IN"}, {"Istanbul", "TR"},
+	{"Kuala Lumpur", "MY"}, {"Bangkok", "TH"}, {"Manila", "PH"}, {"Hanoi", "VN"},
+	{"Sao Paulo", "BR"}, {"Jakarta", "ID"}, {"Zurich", "CH"},
+}))
+
 // countryFlags are countryNames by alpha-2 code, plus UK as another way
 // providers write GB. A name without a flag finds its region through them.
 var countryFlags = func() map[string]string {
@@ -324,12 +342,10 @@ func splitRegion(title string) (string, string) {
 }
 
 // nameFlag finds the flag of the region a name without a leading flag places
-// itself in: the alpha-2 code or the region word it starts with, as "GB-1-02"
-// and "日本高速01", or else a code it ends with, as "Azure-MY". A code in the
-// middle is as likely another word ("Trojan IN 443"), so it says nothing. A
-// name that starts with China says where its line enters, so what follows says
-// where it leaves, as "CN-HK-01" does, unless that is only a number. It is ""
-// when the name says no region, which is not guessed.
+// itself in: the alpha-2 code or the place it starts with, as "GB-1-02", "HK01"
+// and "东京01", or else a code it ends with, as "Azure-MY". A code in the middle
+// is as likely another word ("Trojan IN 443"), so it says nothing. It is "" when
+// the name says no region, which is not guessed.
 func nameFlag(name string) string {
 	segments := strings.FieldsFunc(name, nameSeparator)
 	if len(segments) == 0 {
@@ -337,18 +353,49 @@ func nameFlag(name string) string {
 	}
 	name = strings.TrimLeftFunc(name, nameSeparator)
 	// A code comes before the words, so that UK reads as GB.
-	code := asciiPrefix(name)
-	word := code
-	if _, known := countryFlags[code]; !known {
-		word, code = leadingRegionWord(name)
+	word, code := leadingCode(name)
+	if code == "" {
+		word, code = leadingPlace(name)
 	}
-	switch rest := strings.TrimLeftFunc(name[len(word):], nameSeparator); {
-	case code == "CN" && rest != "" && !(rest[0] >= '0' && rest[0] <= '9'):
+	rest := strings.TrimLeftFunc(name[len(word):], nameSeparator)
+	switch {
+	case code == "CN" && (word == "CN2" || rest != "" && !startsWithDigit(rest)):
+		// China first is where the line enters, and CN2 a kind of line: what
+		// follows says where it leaves, as in "CN-HK-01".
 		return nameFlag(rest)
+	case word == "TR":
+		// TR is short for Trojan too, as in "TR-HK-01".
+		if flag := nameFlag(rest); flag != "" {
+			return flag
+		}
 	case code == "":
 		code = segments[len(segments)-1]
 	}
 	return countryFlags[code]
+}
+
+// leadingCode returns the alpha-2 code a name starts with and how the name
+// writes it: "HK" of "HK-01", "HK01" and "HK香港01". In lower case it must be
+// numbered, as "hk-01" is, since "my" and "in" are words. CN2 is the line by
+// that name.
+func leadingCode(name string) (word, code string) {
+	prefix := asciiPrefix(name)
+	if prefix == "CN2" {
+		return prefix, "CN"
+	}
+	word = strings.TrimRight(prefix, "0123456789")
+	code = strings.ToUpper(word)
+	if _, known := countryFlags[code]; !known {
+		return "", ""
+	}
+	if word != code && !startsWithDigit(strings.TrimLeftFunc(name[len(word):], nameSeparator)) {
+		return "", ""
+	}
+	return word, code
+}
+
+func startsWithDigit(s string) bool {
+	return s != "" && s[0] >= '0' && s[0] <= '9'
 }
 
 // nameSeparator says whether r parts the words of a node's name.
@@ -356,12 +403,12 @@ func nameSeparator(r rune) bool {
 	return !unicode.IsLetter(r) && !unicode.IsDigit(r)
 }
 
-// leadingRegionWord returns the region word a name starts with and the code of
+// leadingPlace returns the region or city a name starts with and the code of
 // the region it stands for. An English word must end where another letter
 // begins, so "Japanese" is not "Japan"; a Chinese word may run on into digits
 // or text, as "越南3-X" and "日本高速01" do.
-func leadingRegionWord(name string) (word, code string) {
-	for _, region := range regionWords {
+func leadingPlace(name string) (word, code string) {
+	for _, region := range placeWords {
 		rest, found := strings.CutPrefix(name, region.word)
 		if !found || (rest != "" && asciiLetter(region.word[len(region.word)-1]) && asciiLetter(rest[0])) {
 			continue

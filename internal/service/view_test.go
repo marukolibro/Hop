@@ -45,8 +45,19 @@ func TestParseNodeRegionWithoutFlag(t *testing.T) {
 		{"CN-HK-01", "🇭🇰"},
 		{"中国-香港 01", "🇭🇰"},
 		{"中国移动 JP", "🇯🇵"},
+		{"CN2-US-01", "🇺🇸"},
+		{"中国香港 01", "🇭🇰"},
 		{"CN-01", "🇨🇳"},
 		{"中国01", "🇨🇳"},
+		// TR is Trojan before another region, and Turkey otherwise.
+		{"TR-HK-01", "🇭🇰"},
+		{"TR-01", "🇹🇷"},
+		{"HK01", "🇭🇰"},
+		{"JP2-IEPL", "🇯🇵"},
+		{"hk-01", "🇭🇰"},
+		{"us1", "🇺🇸"},
+		{"东京01", "🇯🇵"},
+		{"Los Angeles 03", "🇺🇸"},
 	}
 	for _, c := range cases {
 		node := ParseNode(c.name, nil)
@@ -63,9 +74,9 @@ func TestParseNodeRegionlessNameStaysOther(t *testing.T) {
 	withChineseLocale(t)
 
 	// A name that names no region is not guessed into one: "USB" is not "US",
-	// and a lowercase word is no code at all.
+	// and a lowercase word without a number is no code.
 	for _, name := range []string{
-		"高速01", "USB-01", "us-01", "Node-01", "Japanese 01", "Trojan IN 443", "Node ID 7", "China Telecom 01", "--",
+		"高速01", "USB-01", "my server", "in", "CN2 GIA 01", "Node-01", "Japanese 01", "Trojan IN 443", "Node ID 7", "China Telecom 01", "--",
 	} {
 		node := ParseNode(name, nil)
 		if node.Flag != "" || node.Region != "" {
@@ -77,6 +88,9 @@ func TestParseNodeRegionlessNameStaysOther(t *testing.T) {
 func TestParseNodeKeepsFlaggedNames(t *testing.T) {
 	withChineseLocale(t)
 
+	if city := ParseNode("🇯🇵东京01", nil); city.Region != "日本" || city.Title != "东京01" {
+		t.Errorf("flagged city = %q %q, want 日本 and the title 东京01", city.Region, city.Title)
+	}
 	const name = "🇯🇵日本高速01|CTCU|0.5x"
 	node := ParseNode(name, map[string]int{name: 42})
 	switch {
@@ -139,7 +153,7 @@ func TestLeadingRegionCodes(t *testing.T) {
 }
 
 func TestRegionWordsNameARegion(t *testing.T) {
-	for _, word := range regionWords {
+	for _, word := range placeWords {
 		flag, known := countryFlags[word.code]
 		if !known {
 			t.Errorf("region word %q names code %q, which no flag carries", word.word, word.code)
