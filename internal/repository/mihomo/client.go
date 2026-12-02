@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -144,10 +145,10 @@ type proxyProvidersResponse struct {
 }
 
 type proxyProviderEntry struct {
-	Name        string            `json:"name"`
-	VehicleType string            `json:"vehicleType"`
-	Proxies     []json.RawMessage `json:"proxies"`
-	UpdatedAt   time.Time         `json:"updatedAt"`
+	Name        string              `json:"name"`
+	VehicleType string              `json:"vehicleType"`
+	Proxies     []providerNodeEntry `json:"proxies"`
+	UpdatedAt   time.Time           `json:"updatedAt"`
 }
 
 type ruleProvidersResponse struct {
@@ -243,11 +244,53 @@ func (c *Client) Snapshot(ctx context.Context) (model.Snapshot, error) {
 		}
 	}
 	globalGroupView := model.ProxyGroup{Name: globalGroup, Type: global.Type, Selected: global.Now, Options: slices.Clone(global.All)}
-	providerNodes, err := c.mergeProviderNodes(ctx, out.Proxies, delays, facts)
-	if err != nil {
-		return model.Snapshot{}, err
+	var providerNodes map[string]string
+	if listsProviderNodes(groups, out.Proxies) {
+		providers, err := c.proxyProviders(ctx)
+		if err != nil {
+			return model.Snapshot{}, err
+		}
+		providerNodes, err = mergeProviderNodes(providers, out.Proxies, delays, facts)
+		if err != nil {
+			return model.Snapshot{}, err
+		}
 	}
 	return model.Snapshot{Groups: groups, Global: globalGroupView, Delays: delays, Facts: facts, ProviderNodes: providerNodes}, nil
+}
+
+// listsProviderNodes says whether a group offers a node /proxies does not
+// list, which is one a provider supplies. Profiles without providers have none,
+// so they are spared the providers' response, far larger than /proxies.
+func listsProviderNodes(groups []model.ProxyGroup, proxies map[string]proxyEntry) bool {
+	return slices.ContainsFunc(groups, func(g model.ProxyGroup) bool {
+		return slices.ContainsFunc(g.Options, func(name string) bool {
+			_, listed := proxies[name]
+			return !listed
+		})
+	})
+}
+
+// proxyProviders reads the proxy providers the core loaded, by name. It decodes
+// the response as it arrives: the core lists every node again for each group
+// that names it, with up to ten results of its tests, so a profile's providers
+// can be far larger in the controller's JSON than maxBodySize.
+func (c *Client) proxyProviders(ctx context.Context) (map[string]proxyProviderEntry, error) {
+	const path = "/providers/proxies"
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	resp, err := c.send(ctx, http.MethodGet, path, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, apiError(http.MethodGet, path, resp)
+	}
+	var out proxyProvidersResponse
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return nil, fmt.Errorf("decode mihomo response (method=GET path=%q): %w", path, err)
+	}
+	return out.Providers, nil
 }
 
 // mergeProviderNodes adds the facts and the latest delay of every node the
@@ -256,34 +299,17 @@ func (c *Client) Snapshot(ctx context.Context) (model.Snapshot, error) {
 // shadowed by it. Inline providers count like downloaded ones, and a node
 // name two providers share goes to the first provider by name, so a profile
 // always resolves a name the same way.
-func (c *Client) mergeProviderNodes(ctx context.Context, proxies map[string]proxyEntry, delays map[string]int, facts map[string]model.ProxyFacts) (map[string]string, error) {
-	raw, err := c.do(ctx, c.timeout, http.MethodGet, "/providers/proxies", nil, http.StatusOK)
-	if err != nil {
-		return nil, err
-	}
-	var resp proxyProvidersResponse
-	if err := json.Unmarshal(raw, &resp); err != nil {
-		return nil, fmt.Errorf("decode mihomo proxy providers response (body=%q): %w", raw, err)
-	}
-	keys := make([]string, 0, len(resp.Providers))
-	for key := range resp.Providers {
-		keys = append(keys, key)
-	}
-	slices.Sort(keys)
+func mergeProviderNodes(providers map[string]proxyProviderEntry, proxies map[string]proxyEntry, delays map[string]int, facts map[string]model.ProxyFacts) (map[string]string, error) {
 	providerNodes := make(map[string]string)
-	for _, key := range keys {
-		provider := resp.Providers[key]
-		name := provider.Name
-		if name == "" {
-			name = key
+	for _, key := range slices.Sorted(maps.Keys(providers)) {
+		provider := providers[key]
+		// The core's own lists of the nodes /proxies has.
+		if provider.VehicleType == "Compatible" {
+			continue
 		}
-		for _, rawNode := range provider.Proxies {
-			var node providerNodeEntry
-			if err := json.Unmarshal(rawNode, &node); err != nil {
-				return nil, fmt.Errorf("decode mihomo provider node (provider=%q body=%q): %w", name, rawNode, err)
-			}
+		for _, node := range provider.Proxies {
 			if node.Name == "" {
-				return nil, fmt.Errorf("mihomo provider %q lists a node with no name", name)
+				return nil, fmt.Errorf("mihomo provider %q lists a node with no name", key)
 			}
 			if _, own := proxies[node.Name]; own {
 				continue
@@ -291,11 +317,13 @@ func (c *Client) mergeProviderNodes(ctx context.Context, proxies map[string]prox
 			if _, taken := providerNodes[node.Name]; taken {
 				continue
 			}
-			providerNodes[node.Name] = name
+			providerNodes[node.Name] = key
 			if len(node.History) > 0 {
 				delays[node.Name] = node.History[len(node.History)-1].Delay
 			}
-			facts[node.Name] = model.ProxyFacts{Protocol: node.Type, UDP: node.UDP}
+			if !slices.Contains(builtinTypes, node.Type) {
+				facts[node.Name] = model.ProxyFacts{Protocol: node.Type, UDP: node.UDP}
+			}
 		}
 	}
 	return providerNodes, nil
@@ -464,25 +492,16 @@ func readAllRules(body io.Reader) ([]model.ActiveRule, error) {
 	return out, nil
 }
 
-// proxyProviderVehicles are the proxy providers the app lists: the external
-// ones it can refresh and the inline ones a profile declares. The built-in
-// Compatible provider is not one: it only holds the core's own outbounds.
-var proxyProviderVehicles = []string{"HTTP", "File", "Inline"}
-
-// ProxyProviders lists the proxy providers the core loaded, sorted by name:
-// the external (HTTP or File) ones and the inline ones a profile declares.
+// ProxyProviders lists external (HTTP or File) proxy providers loaded by the
+// core, sorted by name. Built-in Compatible/Inline providers are omitted.
 func (c *Client) ProxyProviders(ctx context.Context) ([]model.ProviderSummary, error) {
-	raw, err := c.do(ctx, c.timeout, http.MethodGet, "/providers/proxies", nil, http.StatusOK)
+	providers, err := c.proxyProviders(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var resp proxyProvidersResponse
-	if err := json.Unmarshal(raw, &resp); err != nil {
-		return nil, fmt.Errorf("decode mihomo proxy providers: %w", err)
-	}
 	var out []model.ProviderSummary
-	for name, entry := range resp.Providers {
-		if !slices.Contains(proxyProviderVehicles, entry.VehicleType) {
+	for name, entry := range providers {
+		if entry.VehicleType != "HTTP" && entry.VehicleType != "File" {
 			continue
 		}
 		n := entry.Name

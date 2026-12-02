@@ -110,33 +110,21 @@ func TestSnapshotMergesProviderNodes(t *testing.T) {
 	}
 }
 
-// TestProxyProvidersListsInline counts the inline providers a profile declares
-// and leaves out the core's own Compatible provider.
-func TestProxyProvidersListsInline(t *testing.T) {
-	client, _ := newTestClient(t, &fakeCore{routes: map[string]string{
-		"/providers/proxies": `{"providers":{
-			"compat":{"name":"compat","vehicleType":"Compatible","proxies":[]},
-			"download":{"name":"download","vehicleType":"HTTP","proxies":[{"name":"a"}]},
-			"inline":{"name":"inline","vehicleType":"Inline","proxies":[{"name":"b"}]},
-			"local":{"name":"local","vehicleType":"File","proxies":[{"name":"c"}]}
+// TestSnapshotAsksProvidersOnlyForTheirNodes leaves the providers' response,
+// far larger than /proxies, alone when every node a group offers is in /proxies.
+func TestSnapshotAsksProvidersOnlyForTheirNodes(t *testing.T) {
+	client, core := newTestClient(t, &fakeCore{routes: map[string]string{
+		"/proxies": `{"proxies":{
+			"GLOBAL":{"type":"Selector","now":"auto","all":["auto","plain"]},
+			"auto":{"type":"URLTest","now":"plain","all":["plain"]},
+			"plain":{"type":"Shadowsocks","history":[{"delay":42}]}
 		}}`,
 	}})
-	providers, err := client.ProxyProviders(context.Background())
-	if err != nil {
-		t.Fatalf("ProxyProviders: %v", err)
+	if _, err := client.Snapshot(context.Background()); err != nil {
+		t.Fatalf("Snapshot: %v", err)
 	}
-	var names []string
-	for _, p := range providers {
-		names = append(names, p.Name)
-		if p.Kind != model.ProviderKindProxy {
-			t.Errorf("provider %q kind = %q, want %q", p.Name, p.Kind, model.ProviderKindProxy)
-		}
-	}
-	if want := []string{"download", "inline", "local"}; !slices.Equal(names, want) {
-		t.Fatalf("providers = %v, want %v", names, want)
-	}
-	if got := providers[1].Count; got != 1 {
-		t.Errorf("inline count = %d, want 1", got)
+	if asked := core.asked(); len(asked) != 1 {
+		t.Errorf("requests = %v, want /proxies alone", asked)
 	}
 }
 
