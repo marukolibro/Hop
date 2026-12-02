@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"hop/internal/model"
+	"hop/internal/service"
 	"hop/locales"
 )
 
@@ -53,8 +54,8 @@ func routeGauge(c *ui.Context, t *ui.Theme, hop model.RouteHop, size float32, tr
 	})
 	gauge.Children(func() {
 		glyph := size * gaugeGlyphScale
-		if flag := shownFlag(hop.Node.Flag); flag != "" && !hop.Group {
-			ui.Text(c, flag).FontSize(glyph)
+		if hop.Node.Flag != "" && !hop.Group {
+			flagImage(c, t, hop.Node.Flag, glyph)
 			return
 		}
 		ui.Icon(c, iconGlobe).Width(glyph).Height(glyph).TextColor(t.TextMuted)
@@ -117,7 +118,7 @@ func exitIdentity(c *ui.Context, t *ui.Theme, route []model.RouteHop) {
 	case node.Via != "":
 		headline(c, t, locales.RouteDirect(), node.Delay)
 	default:
-		headline(c, t, nodeDisplay(node), node.Delay)
+		headlineNode(c, t, node)
 	}
 	if via := routeVia(route); via != "" {
 		mutedText(c, t, via).MaxLines(1)
@@ -172,4 +173,25 @@ func headline(c *ui.Context, t *ui.Theme, text string, delay model.Delay) {
 		ui.Text(c, text).FontSize(fontHeadline).FontWeight(weightSemibold).LetterSpacing(-0.2).MaxLines(1).ContentTransition(ui.ContentTransition{})
 		heroDelay(c, t, delay)
 	})
+}
+
+// headlineNode names a node under its flag, with its latency.
+func headlineNode(c *ui.Context, t *ui.Theme, node model.NodeView) {
+	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+		if node.Flag != "" {
+			flagImage(c, t, node.Flag, fontHeadline)
+		}
+		ui.Text(c, nodeFallbackName(node)).FontSize(fontHeadline).FontWeight(weightSemibold).LetterSpacing(-0.2).MaxLines(1).
+			ContentTransition(ui.ContentTransition{})
+		heroDelay(c, t, node.Delay)
+	})
+}
+
+// nodeFallbackName names a node by its region and title: the name its flag
+// and details belong beside.
+func nodeFallbackName(node model.NodeView) string {
+	if name := service.NodeTitle(node); name != "" {
+		return name
+	}
+	return shownName(node.Name)
 }

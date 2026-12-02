@@ -336,7 +336,7 @@ func filterNodeSections(sections []nodeSection, hideTimeout bool, selected strin
 			matched = append(matched, node)
 		}
 		if len(matched) > 0 {
-			out = append(out, nodeSection{title: sec.title, nodes: matched})
+			out = append(out, nodeSection{flag: sec.flag, title: sec.title, nodes: matched})
 		}
 	}
 	return out
@@ -381,8 +381,8 @@ func (d *Dashboard) nodePaletteRow(c *ui.Context, t *ui.Theme, group model.Group
 		})
 	}
 	row.Children(func() {
-		if flag := shownFlag(node.Flag); flag != "" && node.Via == "" {
-			ui.Text(c, flag).FontSize(fontEmphasis)
+		if node.Via == "" && node.Flag != "" {
+			flagImage(c, t, node.Flag, fontEmphasis)
 		}
 		ui.Column(c.Key("meta")).Grow(1).Basis(0).MinWidth(0).Gap(2).Children(func() {
 			titleInk, weight := t.Text, weightMedium
@@ -390,7 +390,7 @@ func (d *Dashboard) nodePaletteRow(c *ui.Context, t *ui.Theme, group model.Group
 				titleInk, weight = accentInk(t), weightSemibold
 			}
 			ui.Text(c, tileTitle(node)).FontSize(fontBody).FontWeight(weight).TextColor(titleInk).MaxLines(1)
-			sub := node.Via
+			sub := shownName(node.Via)
 			if sub == "" {
 				labels := nodeLabels(node)
 				if node.Multiplier != "" {

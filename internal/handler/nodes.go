@@ -103,12 +103,19 @@ func (d *Dashboard) nodesToolbar(c *ui.Context, t *ui.Theme) {
 	})
 }
 
-// regionChip is one filter over the grid: its state key, its label and how
-// many options it holds.
+// regionChip is one filter over the grid: its state key, its flag, its label
+// and how many options it holds.
 type regionChip struct {
 	key   string
+	flag  string
 	label string
 	count int
+}
+
+// chipMenuLabel is a chip's text where only text shows, as a menu item: its
+// country's code, never the flag emoji, which Windows draws as its letters.
+func chipMenuLabel(chip regionChip) string {
+	return strings.TrimSpace(flagText(chip.flag) + " " + chip.label)
 }
 
 // regionChips lists the filters a group offers: the groups and DIRECT first
@@ -124,7 +131,8 @@ func regionChips(group model.GroupView) []regionChip {
 		total += len(region.Nodes)
 		regions = append(regions, regionChip{
 			key:   nodeFilterRegion + region.Name,
-			label: strings.TrimSpace(shownFlag(region.Flag) + " " + region.Name),
+			flag:  region.Flag,
+			label: region.Name,
 			count: len(region.Nodes),
 		})
 	}
@@ -145,6 +153,7 @@ func activeFilter(group model.GroupView, filter string) string {
 // nodeSection is a titled run of options in the grid; an empty title shows
 // none.
 type nodeSection struct {
+	flag  string
 	title string
 	nodes []model.NodeView
 }
@@ -174,7 +183,7 @@ func visibleSections(group model.GroupView, filter string, byDelay bool, delayOf
 		return append(sections, nodeSection{title: locales.NodesByLatency(), nodes: regionNodes(group.Regions, true, delayOf)})
 	}
 	for _, region := range group.Regions {
-		sections = append(sections, nodeSection{title: strings.TrimSpace(shownFlag(region.Flag) + " " + region.Name), nodes: region.Nodes})
+		sections = append(sections, nodeSection{flag: region.Flag, title: region.Name, nodes: region.Nodes})
 	}
 	return sections
 }
@@ -256,7 +265,7 @@ func (d *Dashboard) regionFilter(c *ui.Context, t *ui.Theme, group model.GroupVi
 		if len(more) > 0 {
 			d.regionChipButton(c, t, regionChip{key: "more", label: locales.NodesMore(), count: len(more)}, false).Menu(func(m *ui.Menu) {
 				for _, chip := range more {
-					if m.Item(fmt.Sprintf("%s  %d", chip.label, chip.count)).Chosen() {
+					if m.Item(fmt.Sprintf("%s  %d", chipMenuLabel(chip), chip.count)).Chosen() {
 						d.nodeRegion = chip.key
 					}
 				}
@@ -279,6 +288,9 @@ func (d *Dashboard) regionChipButton(c *ui.Context, t *ui.Theme, chip regionChip
 	}
 	b.Background(b.AnimateColor("fill", fill, ui.Smooth)).Border(hairlineWidth, glassMaterialLine(t))
 	b.Children(func() {
+		if chip.flag != "" {
+			flagImage(c, t, chip.flag, fontSecondary)
+		}
 		ui.Text(c, chip.label).FontSize(fontSecondary).FontWeight(weightMedium).TextColor(ink).NoWrap().Translate(0, -opticalLift)
 		ui.Text(c, strconv.Itoa(chip.count)).FontSize(fontSecondary).TextColor(sub).FontFeatures("tnum").NoWrap().Translate(0, -opticalLift)
 	})
@@ -317,6 +329,9 @@ func (d *Dashboard) nodeSection(c *ui.Context, t *ui.Theme, group model.GroupVie
 	ui.Column(c.Key("section:" + section.title)).Gap(10).Children(func() {
 		if section.title != "" {
 			ui.Row(c).Gap(gapSmall).AlignItems(ui.Center).Children(func() {
+				if section.flag != "" {
+					flagImage(c, t, section.flag, fontSecondary)
+				}
 				ui.Text(c, section.title).FontSize(fontSecondary).FontWeight(weightMedium).MaxLines(1)
 				captionText(c, t, strconv.Itoa(len(section.nodes))).FontFeatures("tnum")
 			})
@@ -363,8 +378,8 @@ func (d *Dashboard) nodeTile(c *ui.Context, t *ui.Theme, group model.GroupView, 
 	}
 	tile.Children(func() {
 		ui.Row(c.Key("top")).Gap(gapSmall).AlignItems(ui.Center).Children(func() {
-			if flag := shownFlag(node.Flag); flag != "" && node.Via == "" {
-				ui.Text(c, flag).FontSize(tileTitleSize)
+			if node.Via == "" && node.Flag != "" {
+				flagImage(c, t, node.Flag, tileTitleSize)
 			}
 			title := ui.Text(c, tileTitle(node)).FontSize(tileTitleSize).TextColor(ink.Text).MaxLines(1).Grow(1).Basis(0)
 			if isActive {
@@ -379,7 +394,7 @@ func (d *Dashboard) nodeTile(c *ui.Context, t *ui.Theme, group model.GroupView, 
 		ui.Row(c.Key("meta")).Gap(7).AlignItems(ui.Center).Children(func() {
 			ui.Row(c).Gap(gapTight).Height(chipHeight).Clip().Grow(1).Basis(0).Children(func() {
 				if node.Via != "" {
-					captionText(c, ink, node.Via).MaxLines(1)
+					captionText(c, ink, shownName(node.Via)).MaxLines(1)
 					return
 				}
 				chip := func(label string) { nodeChip(c, ink, label) }
@@ -486,7 +501,7 @@ func tileTitle(node model.NodeView) string {
 
 // nodeDisplay names a node as the route does: flag, region, title.
 func nodeDisplay(node model.NodeView) string {
-	return strings.TrimSpace(shownFlag(node.Flag) + " " + service.NodeTitle(node))
+	return strings.TrimSpace(flagText(node.Flag) + " " + service.NodeTitle(node))
 }
 
 // delayLabel shows a latency in a colour for how usable it is: green fast,

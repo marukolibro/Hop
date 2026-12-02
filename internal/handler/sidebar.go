@@ -209,7 +209,7 @@ func groupIcon(c *ui.Context, t *ui.Theme, group model.GroupView, size float32) 
 		glyph := size * 0.55
 		switch {
 		case isRegional:
-			ui.Text(c, shownFlag(flag)).FontSize(glyph)
+			flagImage(c, t, flag, glyph)
 		case group.Kind == model.GroupKindMain:
 			hopMark(c, glyph, solidInk(t.Accent), markRun{})
 		case group.Kind == model.GroupKindAuto:

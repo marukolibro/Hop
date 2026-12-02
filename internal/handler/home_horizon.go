@@ -219,7 +219,7 @@ func horizonExitTitle(hop model.RouteHop) string {
 	case node.Via != "":
 		return locales.RouteDirect()
 	}
-	name := strings.TrimSpace(node.Region + " " + node.Title)
+	name := service.NodeTitle(node)
 	if name == "" {
 		return shownName(node.Name)
 	}
@@ -698,7 +698,7 @@ func (d *Dashboard) shelfLeftSingleVPS(c *ui.Context, t *ui.Theme) {
 			proto = strings.Join(labels, " · ")
 		}
 		if hop.Node.Region != "" {
-			location = strings.TrimSpace(shownFlag(hop.Node.Flag) + " " + hop.Node.Region)
+			location = strings.TrimSpace(flagText(hop.Node.Flag) + " " + hop.Node.Region)
 		}
 	}
 	if d.exitIP.status == exitIPReady {
@@ -788,8 +788,8 @@ func (d *Dashboard) shelfNodeRow(c *ui.Context, t *ui.Theme, group model.GroupVi
 		})
 	}
 	row.Children(func() {
-		if flag := shownFlag(node.Flag); flag != "" {
-			ui.Text(c, flag).FontSize(fontEmphasis)
+		if node.Flag != "" {
+			flagImage(c, t, node.Flag, fontEmphasis)
 		}
 		ui.Column(c.Key("info")).Grow(1).Basis(0).MinWidth(0).Gap(2).Children(func() {
 			titleInk, weight := t.Text, weightMedium

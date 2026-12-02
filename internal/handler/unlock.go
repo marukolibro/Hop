@@ -332,8 +332,13 @@ func serviceRow(c *ui.Context, t *ui.Theme, svc model.UnlockService, r model.Unl
 			return
 		}
 		if r.Region != "" {
-			ui.Text(c, strings.TrimSpace(regionFlag(r.Region)+" "+service.CountryName(r.Region))).
-				FontSize(fontSecondary).TextColor(t.TextMuted).NoWrap().Tooltip(locales.ServiceRegionTip())
+			ui.Row(c).Gap(gapTight).AlignItems(ui.Center).Children(func() {
+				if flag := regionFlag(r.Region); flag != "" {
+					flagImage(c, t, flag, fontSecondary)
+				}
+				ui.Text(c, service.CountryName(r.Region)).
+					FontSize(fontSecondary).TextColor(t.TextMuted).NoWrap().Tooltip(locales.ServiceRegionTip())
+			})
 		}
 		delay := model.Delay{Millis: int(r.Latency / time.Millisecond), Measured: r.Latency > 0}
 		if delay.Measured {
