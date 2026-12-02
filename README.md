@@ -303,3 +303,5 @@ git tag v0.6.0 && git push origin v0.6.0
 ## 许可证
 
 Hop 基于 [GPL-3.0](LICENSE) 开源。内置的 mihomo 内核同样采用 GPL-3.0 协议，规则数据来自 [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat)。
+
+界面里的国旗图片来自 [jdecked/twemoji](https://github.com/jdecked/twemoji) v17.0.3（Copyright 2020 Twitter, Inc and other contributors），以 [CC BY 4.0](internal/handler/flags/LICENSE-GRAPHICS) 授权，随图附上该协议原文。

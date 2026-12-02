@@ -303,3 +303,5 @@ The [release workflow](.github/workflows/release.yml) builds and signs macOS uni
 ## License
 
 Hop is licensed under [GPL-3.0](LICENSE). The bundled mihomo core is also GPL-3.0, and geodata comes from [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat).
+
+The flag pictures in the interface come from [jdecked/twemoji](https://github.com/jdecked/twemoji) v17.0.3 (Copyright 2020 Twitter, Inc and other contributors), licensed under [CC BY 4.0](internal/handler/flags/LICENSE-GRAPHICS), whose terms ship with them.
