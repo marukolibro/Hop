@@ -292,7 +292,11 @@ func (d *Dashboard) settingsPage(c *ui.Context, t *ui.Theme) {
 				}
 				interfaceRows = append(interfaceRows, languageRow)
 				settingsGroup(c, t, locales.SettingsInterface(), interfaceRows...)
-				settingsGroup(c, t, locales.SettingsStartup(), launchRow, menuBarSpeedRow, globalShortcutsRow)
+				startupRows := []func(){launchRow}
+				if menuBarFitsSpeed() {
+					startupRows = append(startupRows, menuBarSpeedRow)
+				}
+				settingsGroup(c, t, locales.SettingsStartup(), append(startupRows, globalShortcutsRow)...)
 				// LAN access goes last: turned on, it opens rows of its own.
 				proxyRows := append([]func(){d.portRow(c, t), d.proxyBypassRow(c, t), terminalProxyRow}, d.fakeIPRows(c, t)...)
 				settingsGroup(c, t, locales.SettingsProxy(), append(proxyRows, d.lanRows(c, t)...)...)

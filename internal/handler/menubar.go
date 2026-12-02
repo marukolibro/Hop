@@ -303,19 +303,26 @@ func (m *MenuBar) showSpeed(sample model.Traffic) {
 	m.drawRest()
 }
 
+// menuBarFitsSpeed says whether the speed fits beside the mark. Only the macOS
+// menu bar takes an item wider than it is tall: a Windows tray icon is a fixed
+// square, which squeezes the mark and the speed until neither can be read.
+func menuBarFitsSpeed() bool {
+	return runtime.GOOS == "darwin"
+}
+
 // drawRest draws the mark at rest in the current running state with optional
 // speed beside it, upload over download in a column of fixed width, so the
 // item does not shift as the numbers change; idle, it reads 0K rather than
 // dropping the speed, so the item keeps one width. With the speed turned off
-// in the settings it shows only the mark. It redraws only when state,
-// appearance, or displayed speed changes.
+// in the settings, or on a system that has no room for it, it shows only the
+// mark. It redraws only when state, appearance, or displayed speed changes.
 func (m *MenuBar) drawRest() {
 	state := m.d.trayState()
 	dark := m.tray.Dark()
 	vis := trayVisualFor(state, dark)
 	m.updateTooltip(state)
 
-	if !m.d.settings.settings.MenuBarSpeed {
+	if !menuBarFitsSpeed() || !m.d.settings.settings.MenuBarSpeed {
 		key := trayShownKey{state: state, dark: dark}
 		if m.shownSet && m.shown == key {
 			return
