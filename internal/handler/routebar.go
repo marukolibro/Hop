@@ -117,7 +117,7 @@ func exitIdentity(c *ui.Context, t *ui.Theme, route []model.RouteHop) {
 	case node.Via != "":
 		headline(c, t, locales.RouteDirect(), node.Delay)
 	default:
-		headline(c, t, strings.TrimSpace(shownFlag(node.Flag)+" "+node.Region+" "+node.Title), node.Delay)
+		headline(c, t, nodeDisplay(node), node.Delay)
 	}
 	if via := routeVia(route); via != "" {
 		mutedText(c, t, via).MaxLines(1)

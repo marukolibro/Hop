@@ -21,22 +21,65 @@ var countryNames = map[string]string{
 	"🇧🇷": "巴西", "🇮🇩": "印度尼西亚", "🇲🇴": "澳门", "🇨🇳": "中国", "🇨🇭": "瑞士",
 }
 
+// regionWord is a way providers write a region at the start of a node's
+// name, with the alpha-2 code of the flag that region groups under.
+type regionWord struct {
+	word string
+	code string
+}
+
 // regionWords are the ways providers write a region at the start of a
 // node's name, longest first so "South Korea" wins over "Korea". A name
 // keeps the provider's own wording as its region.
-var regionWords = sortedLongestFirst([]string{
-	"香港", "台湾", "臺灣", "日本", "新加坡", "狮城", "韩国", "美国", "英国", "德国", "法国", "荷兰",
-	"加拿大", "澳大利亚", "澳洲", "俄罗斯", "印度", "土耳其", "马来西亚", "泰国", "菲律宾", "越南",
-	"阿根廷", "巴西", "印度尼西亚", "印尼", "澳门", "中国", "瑞士",
-	"Hong Kong", "Taiwan", "Japan", "Singapore", "South Korea", "Korea", "United States", "USA",
-	"United Kingdom", "UK", "Germany", "France", "Netherlands", "Canada", "Australia", "Russia",
-	"India", "Turkey", "Malaysia", "Thailand", "Philippines", "Vietnam", "Argentina", "Brazil",
-	"Indonesia", "Macau", "Macao", "China", "Switzerland",
+var regionWords = sortedLongestFirst([]regionWord{
+	{"香港", "HK"}, {"台湾", "TW"}, {"臺灣", "TW"}, {"日本", "JP"}, {"新加坡", "SG"},
+	{"狮城", "SG"}, {"韩国", "KR"}, {"美国", "US"}, {"英国", "GB"}, {"德国", "DE"},
+	{"法国", "FR"}, {"荷兰", "NL"}, {"加拿大", "CA"}, {"澳大利亚", "AU"}, {"澳洲", "AU"},
+	{"俄罗斯", "RU"}, {"印度", "IN"}, {"土耳其", "TR"}, {"马来西亚", "MY"}, {"泰国", "TH"},
+	{"菲律宾", "PH"}, {"越南", "VN"}, {"阿根廷", "AR"}, {"巴西", "BR"}, {"印度尼西亚", "ID"},
+	{"印尼", "ID"}, {"澳门", "MO"}, {"中国", "CN"}, {"瑞士", "CH"},
+	{"Hong Kong", "HK"}, {"Taiwan", "TW"}, {"Japan", "JP"}, {"Singapore", "SG"},
+	{"South Korea", "KR"}, {"Korea", "KR"}, {"United States", "US"}, {"USA", "US"},
+	{"United Kingdom", "GB"}, {"UK", "GB"}, {"Germany", "DE"}, {"France", "FR"},
+	{"Netherlands", "NL"}, {"Canada", "CA"}, {"Australia", "AU"}, {"Russia", "RU"},
+	{"India", "IN"}, {"Turkey", "TR"}, {"Malaysia", "MY"}, {"Thailand", "TH"},
+	{"Philippines", "PH"}, {"Vietnam", "VN"}, {"Argentina", "AR"}, {"Brazil", "BR"},
+	{"Indonesia", "ID"}, {"Macau", "MO"}, {"Macao", "MO"}, {"China", "CN"},
+	{"Switzerland", "CH"},
 })
 
-func sortedLongestFirst(words []string) []string {
+// placeWords are regionWords and the cities providers name nodes after. A city
+// places a name without a flag; after a flag it is part of the node's title.
+var placeWords = sortedLongestFirst(slices.Concat(regionWords, []regionWord{
+	{"东京", "JP"}, {"大阪", "JP"}, {"首尔", "KR"}, {"台北", "TW"}, {"洛杉矶", "US"}, {"圣何塞", "US"},
+	{"硅谷", "US"}, {"西雅图", "US"}, {"纽约", "US"}, {"芝加哥", "US"}, {"达拉斯", "US"}, {"伦敦", "GB"},
+	{"法兰克福", "DE"}, {"巴黎", "FR"}, {"阿姆斯特丹", "NL"}, {"多伦多", "CA"}, {"温哥华", "CA"},
+	{"悉尼", "AU"}, {"墨尔本", "AU"}, {"莫斯科", "RU"}, {"孟买", "IN"}, {"伊斯坦布尔", "TR"},
+	{"吉隆坡", "MY"}, {"曼谷", "TH"}, {"马尼拉", "PH"}, {"胡志明", "VN"}, {"河内", "VN"},
+	{"圣保罗", "BR"}, {"雅加达", "ID"}, {"苏黎世", "CH"},
+	{"Tokyo", "JP"}, {"Osaka", "JP"}, {"Seoul", "KR"}, {"Taipei", "TW"}, {"Los Angeles", "US"},
+	{"San Jose", "US"}, {"Silicon Valley", "US"}, {"Seattle", "US"}, {"New York", "US"},
+	{"Chicago", "US"}, {"Dallas", "US"}, {"London", "GB"}, {"Frankfurt", "DE"}, {"Paris", "FR"},
+	{"Amsterdam", "NL"}, {"Toronto", "CA"}, {"Vancouver", "CA"}, {"Sydney", "AU"},
+	{"Melbourne", "AU"}, {"Moscow", "RU"}, {"Mumbai", "IN"}, {"Istanbul", "TR"},
+	{"Kuala Lumpur", "MY"}, {"Bangkok", "TH"}, {"Manila", "PH"}, {"Hanoi", "VN"},
+	{"Sao Paulo", "BR"}, {"Jakarta", "ID"}, {"Zurich", "CH"},
+}))
+
+// countryFlags are countryNames by alpha-2 code, plus UK as another way
+// providers write GB. A name without a flag finds its region through them.
+var countryFlags = func() map[string]string {
+	flags := make(map[string]string, len(countryNames)+1)
+	for flag := range countryNames {
+		flags[flagCode(flag)] = flag
+	}
+	flags["UK"] = flags["GB"]
+	return flags
+}()
+
+func sortedLongestFirst(words []regionWord) []regionWord {
 	out := slices.Clone(words)
-	slices.SortStableFunc(out, func(a, b string) int { return len(b) - len(a) })
+	slices.SortStableFunc(out, func(a, b regionWord) int { return len(b.word) - len(a.word) })
 	return out
 }
 
@@ -119,16 +162,21 @@ func buildGroup(g model.ProxyGroup, groups map[string]model.ProxyGroup, snapshot
 			continue
 		}
 		node := describeNode(name, snapshot)
-		flag, isRegional := LeadingFlag(name)
-		key, label := flag, node.Region
-		if !isRegional {
+		// The flag groups the node, whether the name leads with one or
+		// names only its region; a name that names neither joins the
+		// profiles Hop cannot place.
+		key, label := node.Flag, node.Region
+		switch {
+		case key == "":
 			key, label = locales.SidebarOther(), locales.SidebarOther()
+		case label == "":
+			label = regionName(node.Flag, true)
 		}
 		i, known := regionIndex[key]
 		if !known {
 			i = len(view.Regions)
 			regionIndex[key] = i
-			view.Regions = append(view.Regions, model.RegionView{Flag: flag, Name: label})
+			view.Regions = append(view.Regions, model.RegionView{Flag: node.Flag, Name: label})
 		}
 		view.Regions[i].Nodes = append(view.Regions[i].Nodes, node)
 	}
@@ -179,7 +227,13 @@ func pickLabel(selected string) string {
 	if node.Flag == "" {
 		return selected
 	}
-	return strings.TrimSpace(node.Flag + " " + node.Region + " " + node.Title)
+	return strings.TrimSpace(node.Flag + " " + NodeTitle(node))
+}
+
+// NodeTitle names a node by its region and title, as "Hong Kong 01". A name
+// without a leading flag is a title that says its region itself.
+func NodeTitle(node model.NodeView) string {
+	return strings.TrimSpace(node.Region + " " + node.Title)
 }
 
 // optionNode describes an option that is not a proxy: a group shows the
@@ -203,7 +257,7 @@ func optionNode(name string, groups map[string]model.ProxyGroup, snapshot model.
 		return node
 	}
 	picked := ParseNode(pick, snapshot.Delays)
-	node.Via = strings.TrimSpace(picked.Flag + " " + picked.Region + " " + picked.Title)
+	node.Via = strings.TrimSpace(picked.Flag + " " + NodeTitle(picked))
 	if picked.PlanNote {
 		node.Via = locales.PlanInfoNode()
 	}
@@ -236,8 +290,8 @@ func describeNode(name string, snapshot model.Snapshot) model.NodeView {
 
 // ParseNode takes a proxy name apart, as "🇯🇵日本高速01|CTCU|0.5x" into the
 // title "高速01", the tag "CTCU" and the multiplier "0.5x". A name without a
-// leading flag keeps its text whole: the region word is only taken off a name
-// that starts with a flag.
+// leading flag keeps its text whole, the region word included, and still gets
+// the flag of the region it names, as "GB-1-02" does.
 func ParseNode(name string, delays map[string]int) model.NodeView {
 	flag, isRegional := LeadingFlag(name)
 	rest := strings.TrimSpace(strings.TrimPrefix(name, flag))
@@ -248,12 +302,14 @@ func ParseNode(name string, delays map[string]int) model.NodeView {
 		title, region = splitRegion(title)
 	}
 	node := model.NodeView{Name: name, Title: title, PlanNote: isPlanNote(name)}
-	if isRegional {
-		node.Flag = flag
-		node.Region = region
+	switch {
+	case isRegional:
+		node.Flag, node.Region = flag, region
 		if region == "" {
-			node.Region = regionName(flag, isRegional)
+			node.Region = regionName(flag, true)
 		}
+	default:
+		node.Flag = nameFlag(title)
 	}
 	for _, part := range parts[1:] {
 		part = strings.TrimSpace(part)
@@ -275,14 +331,105 @@ func ParseNode(name string, delays map[string]int) model.NodeView {
 // 01" into "01" and "Hong Kong". A title that is only a region, or names
 // none, stays whole and gives no region.
 func splitRegion(title string) (string, string) {
-	for _, word := range regionWords {
-		rest, found := strings.CutPrefix(title, word)
+	for _, region := range regionWords {
+		rest, found := strings.CutPrefix(title, region.word)
 		rest = strings.TrimSpace(rest)
 		if found && rest != "" {
-			return rest, word
+			return rest, region.word
 		}
 	}
 	return title, ""
+}
+
+// nameFlag finds the flag of the region a name without a leading flag places
+// itself in: the alpha-2 code or the place it starts with, as "GB-1-02", "HK01"
+// and "东京01", or else a code it ends with, as "Azure-MY". A code in the middle
+// is as likely another word ("Trojan IN 443"), so it says nothing. It is "" when
+// the name says no region, which is not guessed.
+func nameFlag(name string) string {
+	segments := strings.FieldsFunc(name, nameSeparator)
+	if len(segments) == 0 {
+		return ""
+	}
+	name = strings.TrimLeftFunc(name, nameSeparator)
+	// A code comes before the words, so that UK reads as GB.
+	word, code := leadingCode(name)
+	if code == "" {
+		word, code = leadingPlace(name)
+	}
+	rest := strings.TrimLeftFunc(name[len(word):], nameSeparator)
+	switch {
+	case code == "CN" && (word == "CN2" || rest != "" && !startsWithDigit(rest)):
+		// China first is where the line enters, and CN2 a kind of line: what
+		// follows says where it leaves, as in "CN-HK-01".
+		return nameFlag(rest)
+	case word == "TR":
+		// TR is short for Trojan too, as in "TR-HK-01".
+		if flag := nameFlag(rest); flag != "" {
+			return flag
+		}
+	case code == "":
+		code = segments[len(segments)-1]
+	}
+	return countryFlags[code]
+}
+
+// leadingCode returns the alpha-2 code a name starts with and how the name
+// writes it: "HK" of "HK-01", "HK01" and "HK香港01". In lower case it must be
+// numbered, as "hk-01" is, since "my" and "in" are words. CN2 is the line by
+// that name.
+func leadingCode(name string) (word, code string) {
+	prefix := asciiPrefix(name)
+	if prefix == "CN2" {
+		return prefix, "CN"
+	}
+	word = strings.TrimRight(prefix, "0123456789")
+	code = strings.ToUpper(word)
+	if _, known := countryFlags[code]; !known {
+		return "", ""
+	}
+	if word != code && !startsWithDigit(strings.TrimLeftFunc(name[len(word):], nameSeparator)) {
+		return "", ""
+	}
+	return word, code
+}
+
+func startsWithDigit(s string) bool {
+	return s != "" && s[0] >= '0' && s[0] <= '9'
+}
+
+// nameSeparator says whether r parts the words of a node's name.
+func nameSeparator(r rune) bool {
+	return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+}
+
+// leadingPlace returns the region or city a name starts with and the code of
+// the region it stands for. An English word must end where another letter
+// begins, so "Japanese" is not "Japan"; a Chinese word may run on into digits
+// or text, as "越南3-X" and "日本高速01" do.
+func leadingPlace(name string) (word, code string) {
+	for _, region := range placeWords {
+		rest, found := strings.CutPrefix(name, region.word)
+		if !found || (rest != "" && asciiLetter(region.word[len(region.word)-1]) && asciiLetter(rest[0])) {
+			continue
+		}
+		return region.word, region.code
+	}
+	return "", ""
+}
+
+// asciiPrefix is the ASCII letters and digits a name starts with, as "US" of
+// "US美国01".
+func asciiPrefix(name string) string {
+	end := strings.IndexFunc(name, func(r rune) bool { return r > unicode.MaxASCII || nameSeparator(r) })
+	if end < 0 {
+		return name
+	}
+	return name[:end]
+}
+
+func asciiLetter(b byte) bool {
+	return b >= 'A' && b <= 'Z' || b >= 'a' && b <= 'z'
 }
 
 // LeadingFlag returns the flag emoji a name starts with: two regional
@@ -306,17 +453,23 @@ func regionName(flag string, isRegional bool) string {
 	if !isRegional {
 		return locales.SidebarOther()
 	}
-	letters := make([]rune, 0, 2)
-	for _, r := range flag {
-		letters = append(letters, 'A'+(r-0x1F1E6))
-	}
+	code := flagCode(flag)
 	if strings.HasPrefix(i18n.Locale(), "zh") {
 		if name, ok := countryNames[flag]; ok {
 			return name
 		}
-		return string(letters)
+		return code
 	}
-	return CountryName(string(letters))
+	return CountryName(code)
+}
+
+// flagCode spells a flag as the alpha-2 code its two indicators stand for.
+func flagCode(flag string) string {
+	letters := make([]rune, 0, 2)
+	for _, r := range flag {
+		letters = append(letters, 'A'+(r-0x1F1E6))
+	}
+	return string(letters)
 }
 
 func isPlanNote(name string) bool {

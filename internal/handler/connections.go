@@ -340,7 +340,7 @@ func routeLabel(chain []string) string {
 	if node.Flag == "" {
 		return exit
 	}
-	return strings.TrimSpace(shownFlag(node.Flag) + " " + node.Region + " " + node.Title)
+	return nodeDisplay(node)
 }
 
 // visibleConnections are the connections the filter, route pills, and sort

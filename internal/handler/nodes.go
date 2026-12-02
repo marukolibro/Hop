@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"hop/internal/model"
+	"hop/internal/service"
 	"hop/locales"
 )
 
@@ -480,12 +481,12 @@ func tileTitle(node model.NodeView) string {
 	if node.Via != "" {
 		return node.Title
 	}
-	return strings.TrimSpace(node.Region + " " + node.Title)
+	return service.NodeTitle(node)
 }
 
 // nodeDisplay names a node as the route does: flag, region, title.
 func nodeDisplay(node model.NodeView) string {
-	return strings.TrimSpace(shownFlag(node.Flag) + " " + node.Region + " " + node.Title)
+	return strings.TrimSpace(shownFlag(node.Flag) + " " + service.NodeTitle(node))
 }
 
 // delayLabel shows a latency in a colour for how usable it is: green fast,

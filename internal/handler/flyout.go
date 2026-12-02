@@ -3,7 +3,6 @@ package handler
 import (
 	"math"
 	"runtime"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -397,7 +396,7 @@ func (d *Dashboard) quickRow(c *ui.Context, t *ui.Theme, group model.GroupView, 
 		}
 	})
 	row.Children(func() {
-		name := strings.TrimSpace(shownFlag(node.Flag) + " " + node.Region + " " + node.Title)
+		name := nodeDisplay(node)
 		if node.Via != "" {
 			name = shownName(node.Name)
 		}
