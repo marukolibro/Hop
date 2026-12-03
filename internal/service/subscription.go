@@ -391,9 +391,13 @@ func (s *SubscriptionService) editStored(ctx context.Context, entries []model.Su
 		return err
 	}
 	// A rule change may land on another profile's rules: the two then share both
-	// the link and the rules, which is the one pair the store refuses.
-	if err := duplicateSubscription(entries, index, entry.URL, rules); err != nil {
-		return err
+	// the link and the rules, which is the one pair the store refuses. A rename
+	// alone is never refused: a refresh may have made the pair, when the provider
+	// switched to a node link list, which always runs Hop's rules.
+	if entry.Rules != rules {
+		if err := duplicateSubscription(entries, index, entry.URL, rules); err != nil {
+			return err
+		}
 	}
 	if entry.Name == input.Name && entry.Rules == rules {
 		return nil

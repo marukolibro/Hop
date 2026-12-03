@@ -114,14 +114,17 @@ type provider struct {
 	mu      sync.Mutex
 	hits    map[string]int
 	failing map[string]bool
+	// linkList are the paths that answer with a node link list instead.
+	linkList map[string]bool
 }
 
 func newProvider(t *testing.T) *provider {
 	t.Helper()
-	p := &provider{hits: map[string]int{}, failing: map[string]bool{}}
+	p := &provider{hits: map[string]int{}, failing: map[string]bool{}, linkList: map[string]bool{}}
 	p.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p.mu.Lock()
 		failing := p.failing[r.URL.Path]
+		linkList := p.linkList[r.URL.Path]
 		if !failing {
 			p.hits[r.URL.Path]++
 		}
@@ -132,7 +135,11 @@ func newProvider(t *testing.T) *provider {
 			http.Error(w, "provider exploding: token="+r.URL.Query().Get("token"), http.StatusInternalServerError)
 			return
 		}
-		body, known := profileByPath[r.URL.Path]
+		path := r.URL.Path
+		if linkList {
+			path = "/links"
+		}
+		body, known := profileByPath[path]
 		if !known {
 			http.Error(w, "unknown subscription", http.StatusNotFound)
 			return
@@ -154,6 +161,13 @@ func (p *provider) hit(path string) int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.hits[path]
+}
+
+// serveLinkList has path answer with a node link list from now on.
+func (p *provider) serveLinkList(path string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.linkList[path] = true
 }
 
 func (p *provider) fail(path string, on bool) {
@@ -563,6 +577,20 @@ func TestSameLinkDifferentRules(t *testing.T) {
 		t.Fatalf("edited row = %+v, want the new name and Hop's rules", edited)
 	}
 	assertGroups(ctx, t, h.client, map[string]int{"Proxy": 5, "Streaming": 2})
+
+	// A provider that switches to a node link list puts both profiles of its
+	// link on Hop's rules; each can still be renamed.
+	secondID := view.Items[3].ID
+	p.serveLinkList("/b")
+	if err := h.service.Update(ctx, secondID); err != nil {
+		t.Fatalf("refresh onto a node link list: %v", err)
+	}
+	if err := h.service.Edit(ctx, secondID, model.SubscriptionInput{Name: "renamed", Source: model.SourceRemote, URL: p.link("/b"), Rules: model.RulesHop}); err != nil {
+		t.Fatalf("rename a profile a refresh made equal to another: %v", err)
+	}
+	if renamed := summaryByID(listView(ctx, t, h.service), secondID); renamed.Name != "renamed" || renamed.Rules != model.RulesHop {
+		t.Fatalf("renamed row = %+v, want the new name and Hop's rules", renamed)
+	}
 }
 
 // TestLocalProfilesEndToEnd stores a Clash profile from pasted text and a link
