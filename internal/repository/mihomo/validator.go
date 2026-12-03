@@ -20,9 +20,20 @@ const (
 	// matching the core's own config file.
 	checkFilePerm = 0o600
 
-	// maxValidationOutput bounds how much of the core's test log an error
-	// carries.
-	maxValidationOutput = 2048
+	// errorMarker is the level the core's log tags the line that says why a
+	// config was rejected.
+	errorMarker = "level=error"
+
+	// maxValidationErrorLines is how many level=error lines an error carries,
+	// and maxValidationTailLines how many of the log's last lines it falls back
+	// on when the core logged no error level line at all.
+	maxValidationErrorLines = 3
+	maxValidationTailLines  = 4
+
+	// maxValidationSummary bounds the summary in runes: the editor shows it in
+	// a small box, and a page of the core's log says no more than its own
+	// error line does.
+	maxValidationSummary = 400
 )
 
 // queryPattern matches a URL's query, where providers carry tokens: whatever it
@@ -139,18 +150,47 @@ func withoutGeodataDownloads(config []byte) ([]byte, error) {
 }
 
 // redactTestOutput masks full URLs (a path can be a credential too) and bare
-// query strings before taking the log's tail — truncating first could cut off
-// the '?' and let a token through.
+// query strings before choosing what of the log to show — truncating first
+// could cut off the '?' and let a token through. What it shows is the log's own
+// level=error lines, since the core logs its way to a rejection through pages
+// of level=info lines first; only a log with no error line falls back to its
+// last non-empty lines.
 func redactTestOutput(output []byte) string {
 	text := maskQueries(redactURLs(string(output)))
-	if text == "" {
+	lines := make([]string, 0, 16)
+	for _, line := range strings.Split(text, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	if len(lines) == 0 {
 		return "(no output)"
 	}
-	runes := []rune(text)
-	if len(runes) > maxValidationOutput {
-		runes = runes[len(runes)-maxValidationOutput:]
+	summary, ok := tailLines(lines, errorMarker, maxValidationErrorLines)
+	if !ok {
+		summary, _ = tailLines(lines, "", maxValidationTailLines)
+	}
+	runes := []rune(strings.Join(summary, "\n"))
+	if len(runes) > maxValidationSummary {
+		runes = append(runes[:maxValidationSummary-1:maxValidationSummary-1], '…')
 	}
 	return strings.TrimSpace(string(runes))
+}
+
+// tailLines returns the last n of lines that contain marker, and whether any
+// line did: an empty marker takes every line, which is the log's tail.
+func tailLines(lines []string, marker string, n int) ([]string, bool) {
+	var tail []string
+	for _, line := range lines {
+		if marker != "" && !strings.Contains(line, marker) {
+			continue
+		}
+		tail = append(tail, line)
+		if len(tail) > n {
+			tail = tail[1:]
+		}
+	}
+	return tail, len(tail) > 0
 }
 
 // redactURLs replaces every http(s) link in text with its scheme and host only:
