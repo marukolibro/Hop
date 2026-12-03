@@ -2,7 +2,7 @@
   "name": "Hop",
   "identifier": "io.github.marukolibro.hop",
   "publisher": "marukolibro",
-  "version": "0.6.7",
+  "version": "0.6.8",
   "out": "build",
   "urlSchemes": ["clash", "mihomo", "hop"],
   "updates": {
