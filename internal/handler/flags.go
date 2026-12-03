@@ -17,6 +17,10 @@ func shownFlag(flag string) string {
 	return flag
 }
 
+// flagWidthScale bounds how wide a drawn flag is, emoji or picture, against
+// the size of the text it leads.
+const flagWidthScale float32 = 1.4
+
 // flagCode is the ISO 3166 alpha-2 code of flag, after the replacement Hop
 // shows; "" when it names no country. Windows draws the code where it has no
 // picture of the flag.

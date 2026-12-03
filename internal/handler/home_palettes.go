@@ -173,15 +173,15 @@ func (d *Dashboard) nodePickerRegions(c *ui.Context, t *ui.Theme, group model.Gr
 			shown, more := fitPaletteRegionChips(c, chips, current, max(0, availW-rightW))
 			for _, ch := range shown {
 				key := ch.key
-				d.paletteRegionPill(c, t, "npReg-"+key, ch.label, ch.count, key == current, false).OnClick(func() {
+				d.paletteRegionPill(c, t, "npReg-"+key, ch, key == current, false).OnClick(func() {
 					d.nodeRegion = key
 				})
 			}
 			if len(more) > 0 {
-				d.paletteRegionPill(c, t, "npReg-more", locales.NodesMore(), len(more), false, true).Menu(func(m *ui.Menu) {
+				d.paletteRegionPill(c, t, "npReg-more", regionChip{key: "more", label: locales.NodesMore(), count: len(more)}, false, true).Menu(func(m *ui.Menu) {
 					for _, ch := range more {
 						key := ch.key
-						if m.Item(fmt.Sprintf("%s  %d", ch.label, ch.count)).Checked(key == current).Chosen() {
+						if m.Item(fmt.Sprintf("%s  %d", chipMenuLabel(ch), ch.count)).Checked(key == current).Chosen() {
 							d.nodeRegion = key
 						}
 					}
@@ -205,8 +205,8 @@ func (d *Dashboard) nodePickerRegions(c *ui.Context, t *ui.Theme, group model.Gr
 	})
 }
 
-func (d *Dashboard) paletteRegionPill(c *ui.Context, t *ui.Theme, key, label string, count int, chosen, withChevron bool) ui.Element {
-	b := ui.ButtonBase(c.Key(key)).Label(label).Height(homeInlinePillHeight).
+func (d *Dashboard) paletteRegionPill(c *ui.Context, t *ui.Theme, key string, chip regionChip, chosen, withChevron bool) ui.Element {
+	b := ui.ButtonBase(c.Key(key)).Label(chip.label).Height(homeInlinePillHeight).
 		Padding(0, 9).Gap(4).Radius(homeInlinePillHeight / 2).AlignItems(ui.Center).Cursor(ui.CursorPointer)
 	fill, ink, countInk := horizonPillIdle(t), t.TextMuted, t.TextMuted
 	switch {
@@ -221,8 +221,11 @@ func (d *Dashboard) paletteRegionPill(c *ui.Context, t *ui.Theme, key, label str
 		if chosen {
 			weight = weightSemibold
 		}
-		ui.Text(c, label).FontSize(fontCaption).FontWeight(weight).TextColor(ink).NoWrap().Translate(0, -opticalLift)
-		ui.Text(c, strconv.Itoa(count)).FontSize(fontCaption).TextColor(countInk).FontFeatures("tnum").NoWrap().Translate(0, -opticalLift)
+		if chip.flag != "" {
+			flagImage(c, t, chip.flag, fontCaption)
+		}
+		ui.Text(c, chip.label).FontSize(fontCaption).FontWeight(weight).TextColor(ink).NoWrap().Translate(0, -opticalLift)
+		ui.Text(c, strconv.Itoa(chip.count)).FontSize(fontCaption).TextColor(countInk).FontFeatures("tnum").NoWrap().Translate(0, -opticalLift)
 		if withChevron {
 			ui.Icon(c, iconChevron).Width(10).Height(10).TextColor(t.TextMuted)
 		}
@@ -234,10 +237,13 @@ func (d *Dashboard) paletteRegionPill(c *ui.Context, t *ui.Theme, key, label str
 // keeping the active filter) as fit cleanly on one horizontal row within
 // availW, placing the rest into the overflow menu.
 func fitPaletteRegionChips(c *ui.Context, chips []regionChip, current string, availW float32) ([]regionChip, []regionChip) {
-	chipW := func(label string, count int, withChevron bool) float32 {
+	chipW := func(flag, label string, count int, withChevron bool) float32 {
 		lw, _ := c.MeasureText(0, ui.Span{Text: label, Size: fontCaption, Weight: weightSemibold})
 		cw, _ := c.MeasureText(0, ui.Span{Text: strconv.Itoa(count), Size: fontCaption})
 		extra := float32(18 + 4) // horizontal padding + gap
+		if flag != "" {
+			extra += fontCaption*flagWidthScale + 4
+		}
 		if withChevron {
 			extra += 14
 		}
@@ -249,13 +255,13 @@ func fitPaletteRegionChips(c *ui.Context, chips []regionChip, current string, av
 			if i > 0 {
 				w += gapTight
 			}
-			w += chipW(ch.label, ch.count, false)
+			w += chipW(ch.flag, ch.label, ch.count, false)
 		}
 		if moreCount > 0 {
 			if len(list) > 0 {
 				w += gapTight
 			}
-			w += chipW(locales.NodesMore(), moreCount, true)
+			w += chipW("", locales.NodesMore(), moreCount, true)
 		}
 		return w
 	}
@@ -297,6 +303,9 @@ func (d *Dashboard) nodePickerList(c *ui.Context, t *ui.Theme, group model.Group
 				ui.Column(c.Key("npSec:" + sec.title)).Gap(gapTight).Children(func() {
 					if sec.title != "" && wide {
 						ui.Row(c).Gap(gapTight).AlignItems(ui.Center).Children(func() {
+							if sec.flag != "" {
+								flagImage(c, t, sec.flag, fontCaption)
+							}
 							captionText(c, t, sec.title).FontWeight(weightSemibold)
 							captionText(c, t, strconv.Itoa(len(sec.nodes))).FontFeatures("tnum")
 						})
