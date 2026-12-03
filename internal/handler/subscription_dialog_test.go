@@ -56,9 +56,9 @@ func TestEditorDialogKeepsItsButtonsInView(t *testing.T) {
 				t.Errorf("%dx%d: %q sits at %.0f..%.0f, outside the window", window.width, window.height, label, rect.Y, rect.Y+rect.H)
 			}
 		}
-		field, ok := screen.Find(locales.SubFieldAddress())
+		field, ok := screen.Find(locales.SubFieldName())
 		if !ok || field.H <= 0 {
-			t.Errorf("%dx%d: the form's address field is not shown (%.0fx%.0f)", window.width, window.height, field.W, field.H)
+			t.Errorf("%dx%d: the form's name field is not shown (%.0fx%.0f)", window.width, window.height, field.W, field.H)
 		}
 	}
 }

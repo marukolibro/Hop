@@ -880,6 +880,9 @@ func (d *Dashboard) editorForm(c *ui.Context, t *ui.Theme) {
 		localHint = locales.SubEditKeepHint()
 	}
 	_, formHeight := editorHeights(c)
+	if e.err != "" {
+		formHeight = max(editorFormMinHeight, formHeight-editorErrorHeight-gapSection)
+	}
 	ui.Column(c).Gap(gapSection).Children(func() {
 		ui.Column(c).Gap(gapSmall).Shrink(0).Children(func() {
 			ui.Row(c).Gap(gapMedium).AlignItems(ui.Center).Children(func() {
@@ -940,11 +943,13 @@ func (d *Dashboard) editorForm(c *ui.Context, t *ui.Theme) {
 				if e.busy {
 					captionText(c, t, locales.SubApplying())
 				}
-				if e.err != "" {
-					errorBox(c, t, e.err)
-				}
 			})
 		})
+		// Outside the scroll: in a short window a failure at the form's end would
+		// be out of sight.
+		if e.err != "" {
+			errorBox(c, t, e.err)
+		}
 		submitDisabled := e.busy || e.fileBusy || !e.sourceLoaded
 		if local {
 			submitDisabled = submitDisabled || (e.editingID == "" && strings.TrimSpace(e.content) == "")
@@ -973,7 +978,7 @@ func editorHeights(c *ui.Context) (panel float32, form float32) {
 // up, in a box of its own so a long one scrolls instead of pushing the
 // dialog's buttons off the panel, and selectable so it can be copied out.
 func errorBox(c *ui.Context, t *ui.Theme, message string) {
-	ui.Scroll(c).MaxHeight(editorErrorHeight).Children(func() {
+	ui.Scroll(c).MaxHeight(editorErrorHeight).Shrink(0).Children(func() {
 		ui.Text(c, message).FontSize(fontSecondary).TextColor(t.Danger).Selectable()
 	})
 }

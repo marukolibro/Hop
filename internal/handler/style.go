@@ -85,8 +85,8 @@ const (
 	// editor's failure text scrolls in editorErrorHeight of its own.
 	dialogMaxHeightShare float32 = 0.88
 	editorChromeHeight   float32 = 200
-	editorFormMinHeight  float32 = 120
-	editorErrorHeight    float32 = 96
+	editorFormMinHeight  float32 = 80
+	editorErrorHeight    float32 = 64
 	// servicesDialogWidth fits a service's name, route, region, latency and
 	// state on one row; servicesListHeight scrolls the list past about ten
 	// rows; serviceMarkTile holds a service's mark at serviceMarkGlyph.
