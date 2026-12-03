@@ -1,8 +1,6 @@
 package handler
 
 import (
-	"strings"
-
 	"github.com/egoist/mygo/ui"
 
 	"hop/internal/model"
@@ -125,6 +123,9 @@ func (d *Dashboard) heroExit(c *ui.Context, t *ui.Theme, route []model.RouteHop)
 			// The row stays as wide as its content, so the delay follows the
 			// name; a long name shrinks and truncates instead of pushing it
 			// to the column's edge.
+			if heroExitFlag(hop) != "" {
+				flagImage(c, t, heroExitFlag(hop), fontExit)
+			}
 			ui.Text(c, heroExitName(hop)).FontSize(fontExit).FontWeight(weightSemibold).LetterSpacing(-0.5).
 				MaxLines(1).Shrink(1)
 			heroDelay(c, t, hop.Node.Delay)
@@ -146,22 +147,28 @@ func heroDelay(c *ui.Context, t *ui.Theme, delay model.Delay) {
 	})
 }
 
-// heroExitName is the exit's name, with the flag before it when it has one.
+// heroExitName is the exit's name, without the flag beside it.
 func heroExitName(hop model.RouteHop) string {
 	node := hop.Node
 	switch {
 	case hop.Group:
-		return hop.Name
+		return shownName(hop.Name)
 	case node.PlanNote:
 		return locales.PlanInfoNode()
 	case node.Via != "":
 		return locales.RouteDirect()
 	}
-	name := strings.TrimSpace(node.Region + " " + node.Title)
-	if name == "" {
-		name = node.Name
+	return nodeFallbackName(node)
+}
+
+// heroExitFlag is the flag the exit shows beside its name: the node's own,
+// and none for a group, a plan note or a route out of the proxies.
+func heroExitFlag(hop model.RouteHop) string {
+	switch {
+	case hop.Group, hop.Node.PlanNote, hop.Node.Via != "":
+		return ""
 	}
-	return strings.TrimSpace(shownFlag(node.Flag) + " " + name)
+	return hop.Node.Flag
 }
 
 // heroVia is the line under the exit's name: the groups it passes, or that

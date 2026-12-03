@@ -396,9 +396,12 @@ func (d *Dashboard) quickRow(c *ui.Context, t *ui.Theme, group model.GroupView, 
 		}
 	})
 	row.Children(func() {
-		name := nodeDisplay(node)
+		name, flag := nodeFallbackName(node), node.Flag
 		if node.Via != "" {
-			name = shownName(node.Name)
+			name, flag = shownName(node.Name), ""
+		}
+		if flag != "" {
+			flagImage(c, t, flag, fontBody)
 		}
 		titleInk, weight := t.Text, weightMedium
 		if isActive {

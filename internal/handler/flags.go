@@ -1,6 +1,8 @@
 package handler
 
-import "strings"
+import (
+	"hop/internal/service"
+)
 
 // flagReplacements map flag emoji macOS draws as a crossed-out box on a Mac
 // set to the China mainland region to the flag shown in their place, the
@@ -15,11 +17,17 @@ func shownFlag(flag string) string {
 	return flag
 }
 
-// shownName is a group's or node's name with every flag Hop shows
-// differently replaced.
-func shownName(name string) string {
-	for flag, replacement := range flagReplacements {
-		name = strings.ReplaceAll(name, flag, replacement)
+// flagWidthScale bounds how wide a drawn flag is, emoji or picture, against
+// the size of the text it leads.
+const flagWidthScale float32 = 1.4
+
+// flagCode is the ISO 3166 alpha-2 code of flag, after the replacement Hop
+// shows; "" when it names no country. Windows draws the code where it has no
+// picture of the flag.
+func flagCode(flag string) string {
+	code, ok := service.FlagCountry(shownFlag(flag))
+	if !ok {
+		return ""
 	}
-	return name
+	return code
 }

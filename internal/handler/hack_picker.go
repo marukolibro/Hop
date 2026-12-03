@@ -150,7 +150,7 @@ func (d *Dashboard) hackPickerRow(c *ui.Context, t *ui.Theme, group model.GroupV
 		}
 		ui.Text(c, tileTitle(node)).FontSize(fontBody).FontWeight(weight).TextColor(ink).MaxLines(1).Shrink(1)
 		if node.Via != "" {
-			captionText(c, t, node.Via).MaxLines(1).Shrink(1)
+			captionText(c, t, shownName(node.Via)).MaxLines(1).Shrink(1)
 		} else if labels := strings.Join(nodeLabels(node), " "); labels != "" {
 			captionText(c, t, labels).MaxLines(1).Shrink(1)
 		}
