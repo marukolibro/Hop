@@ -74,7 +74,9 @@ type runtimeConfig struct {
 	UnifiedDelay bool `yaml:"unified-delay"`
 	// TCPConcurrent dials every address a name resolves to at once and
 	// keeps the first that answers.
-	TCPConcurrent      bool      `yaml:"tcp-concurrent"`
+	TCPConcurrent bool `yaml:"tcp-concurrent"`
+	// FindProcessMode makes the core look up every connection's process.
+	FindProcessMode    string    `yaml:"find-process-mode"`
 	Mode               string    `yaml:"mode"`
 	LogLevel           string    `yaml:"log-level"`
 	ExternalController string    `yaml:"external-controller"`
@@ -104,6 +106,14 @@ type profileConfig struct {
 	StoreFakeIP   bool `yaml:"store-fake-ip"`
 }
 
+// findProcessAlways is the core's find-process-mode that resolves the
+// process of every connection, not only those a rule names. The stats page
+// groups connections by that process, and the core's default (strict) looks
+// one up only when a rule needs it, so a profile without a PROCESS-NAME rule
+// reports every connection as unknown. Hop has per-app stats and custom
+// PROCESS-NAME rules, so it asks for the lookup on every connection.
+const findProcessAlways = "always"
+
 // baseConfig is the config under any subscription: Hop's own keys from s,
 // with the TUN section and the fake-ip resolver it brings when s asks for
 // TUN, and the plain resolver otherwise.
@@ -114,6 +124,7 @@ func baseConfig(s RuntimeSettings) runtimeConfig {
 		AllowLAN:           false,
 		UnifiedDelay:       true,
 		TCPConcurrent:      true,
+		FindProcessMode:    findProcessAlways,
 		Mode:               s.Mode,
 		LogLevel:           s.LogLevel,
 		ExternalController: s.ControllerAddr,
