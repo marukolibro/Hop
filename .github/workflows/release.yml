@@ -1,21 +1,36 @@
 name: Release
 
-# Pushing a tag v<version> builds the signed app and uploads it to a draft
-# release of that version. Publishing the draft, after a look, is a person's
-# step: installed copies of Hop update to it.
+# Pushing a tag v<version> builds and signs macOS (universal) and Windows (x64)
+# releases, splitting artifacts across two tracks:
+#
+#   1. The persistent non-latest `updates` release holds machine-consumed
+#      updater archives (.tar.gz), delta patches (.delta), and staged manifests.
+#   2. The draft `v<version>` release holds only user-facing downloads
+#      (Windows installer, SHA256SUMS, install.sh, install.ps1) so the public
+#      Releases page stays clean.
+#
+# Reviewing and publishing the draft triggers publish-updates.yml, which
+# promotes the staged manifests to live on `updates` and prunes old assets.
 on:
   push:
     tags: ["v*"]
 
 permissions:
-  contents: write # the draft release and its uploads
+  contents: write
 
 concurrency:
   group: release-${{ github.ref }}
 
+env:
+  UPDATE_CHANNEL_TAG: updates
+  # Keep the two tiny update-*.json files on versioned releases while clients
+  # on <= 0.6.9 (which check releases/latest/download/update-*.json) upgrade.
+  # Flip to "false" once older clients have migrated to the `updates` channel.
+  LEGACY_MANIFEST_BRIDGE: "true"
+
 jobs:
-  draft:
-    name: Draft release
+  prepare:
+    name: Prepare releases
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -30,6 +45,26 @@ jobs:
             echo "::error::CHANGELOG.md has no \"## $version\" section"
             exit 1
           }
+      - name: Ensure the internal update channel release exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$UPDATE_CHANNEL_TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create "$UPDATE_CHANNEL_TAG" --repo "$GITHUB_REPOSITORY" \
+              --latest=false \
+              --target "$GITHUB_SHA" \
+              --title "Update Channel (internal)" \
+              --notes "Internal signed update archives, delta patches, and manifests used by Hop's in-app updater and install.sh. To download Hop, visit the [Latest Release](https://github.com/${GITHUB_REPOSITORY}/releases/latest)."
+
+            # Bootstrap live manifests from the previous latest release so the
+            # first build on this channel can still generate delta updates.
+            tmp=$(mktemp -d)
+            for name in update-darwin-universal.json update-windows-amd64.json; do
+              if gh release download --repo "$GITHUB_REPOSITORY" --pattern "$name" --dir "$tmp" 2>/dev/null; then
+                gh release upload "$UPDATE_CHANNEL_TAG" --repo "$GITHUB_REPOSITORY" --clobber "$tmp/$name"
+              fi
+            done
+          fi
       - name: Create the draft release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -41,7 +76,7 @@ jobs:
 
   macos:
     name: macOS
-    needs: draft
+    needs: prepare
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
@@ -74,20 +109,53 @@ jobs:
         run: cp packaging/icon-macos.png resources/icon.png
       # No disk image: an ad hoc signed app opened from a downloaded .dmg is
       # blocked by Gatekeeper, so people install with install.sh instead.
-      - name: Build, sign and upload
+      - name: Build and sign
         env:
           GH_TOKEN: ${{ github.token }}
           MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
-        run: go tool mygo build -platform darwin/universal -skip-dmg -upload
-      - name: Check the update manifest is signed
+        run: go tool mygo build -platform darwin/universal -skip-dmg
+      - name: Verify artifacts and upload to update channel and draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          manifest=build/darwin-universal/update-darwin-universal.json
-          test "$(jq -r .version "$manifest")" = "${GITHUB_REF_NAME#v}"
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          dir="build/darwin-universal"
+          manifest="$dir/update-darwin-universal.json"
+          archive="$dir/hop-${version}-darwin-universal.tar.gz"
+          script="$dir/install.sh"
+
+          test -f "$archive"
+          test -f "$script"
+          test "$(jq -r .version "$manifest")" = "$version"
           test -n "$(jq -r '.signature // empty' "$manifest")"
+          expected_prefix="https://github.com/${GITHUB_REPOSITORY}/releases/download/${UPDATE_CHANNEL_TAG}/"
+          case "$(jq -r .url "$manifest")" in
+            "$expected_prefix"*) ;;
+            *) echo "::error::manifest url does not point to $expected_prefix"; exit 1 ;;
+          esac
+
+          staging="$dir/staging-${version}-update-darwin-universal.json"
+          cp "$manifest" "$staging"
+
+          update_assets=("$archive" "$staging")
+          shopt -s nullglob
+          for delta in "$dir"/*.delta; do
+            update_assets+=("$delta")
+          done
+          shopt -u nullglob
+
+          gh release upload "$UPDATE_CHANNEL_TAG" --repo "$GITHUB_REPOSITORY" --clobber "${update_assets[@]}"
+
+          draft_assets=("$script")
+          if [ "$LEGACY_MANIFEST_BRIDGE" = "true" ]; then
+            draft_assets+=("$manifest")
+          fi
+          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber "${draft_assets[@]}"
 
   windows:
     name: Windows
-    needs: draft
+    needs: prepare
     runs-on: windows-latest
     defaults:
       run:
@@ -119,15 +187,62 @@ jobs:
         run: cp packaging/icon-windows.png resources/icon.png
       # The installer is not code signed: Windows SmartScreen asks people to
       # confirm the first run. Updates are verified by the update key.
-      - name: Build, sign and upload
+      - name: Build and sign
         env:
           GH_TOKEN: ${{ github.token }}
           MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
-        run: go tool mygo build -platform windows/amd64 -upload
-      - name: Check the installer exists and the update manifest is signed
+        run: go tool mygo build -platform windows/amd64
+      - name: Verify artifacts and upload to update channel and draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          ls build/windows-amd64
-          test -n "$(ls build/windows-amd64/*-setup-*.exe)"
-          manifest=build/windows-amd64/update-windows-amd64.json
-          test "$(jq -r .version "$manifest")" = "${GITHUB_REF_NAME#v}"
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          dir="build/windows-amd64"
+          manifest="$dir/update-windows-amd64.json"
+          archive="$dir/hop-${version}-windows-amd64.tar.gz"
+          installer="$dir/hop-setup-${version}-amd64.exe"
+          ps1="$dir/install.ps1"
+
+          test -f "$archive"
+          test -f "$installer"
+          test -f "$ps1"
+          test "$(jq -r .version "$manifest")" = "$version"
           test -n "$(jq -r '.signature // empty' "$manifest")"
+          expected_prefix="https://github.com/${GITHUB_REPOSITORY}/releases/download/${UPDATE_CHANNEL_TAG}/"
+          case "$(jq -r .url "$manifest")" in
+            "$expected_prefix"*) ;;
+            *) echo "::error::manifest url does not point to $expected_prefix"; exit 1 ;;
+          esac
+
+          # Point install.ps1 at the public latest release where the NSIS
+          # installer and its SHA256SUMS live (instead of the update channel).
+          old_line="\$releases = '${expected_prefix}'"
+          new_line="\$releases = 'https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/'"
+          grep -Fq "$old_line" "$ps1" || {
+            echo "::error::unexpected install.ps1 template: missing $old_line"
+            exit 1
+          }
+          sed -i "s|${expected_prefix}|https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/|g" "$ps1"
+          grep -Fq "$new_line" "$ps1"
+
+          # Write a clean SHA256SUMS covering only the public installer.
+          (cd "$dir" && sha256sum "$(basename "$installer")" > SHA256SUMS)
+
+          staging="$dir/staging-${version}-update-windows-amd64.json"
+          cp "$manifest" "$staging"
+
+          update_assets=("$archive" "$staging")
+          shopt -s nullglob
+          for delta in "$dir"/*.delta; do
+            update_assets+=("$delta")
+          done
+          shopt -u nullglob
+
+          gh release upload "$UPDATE_CHANNEL_TAG" --repo "$GITHUB_REPOSITORY" --clobber "${update_assets[@]}"
+
+          draft_assets=("$installer" "$dir/SHA256SUMS" "$ps1")
+          if [ "$LEGACY_MANIFEST_BRIDGE" = "true" ]; then
+            draft_assets+=("$manifest")
+          fi
+          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber "${draft_assets[@]}"

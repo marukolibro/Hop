@@ -13,9 +13,13 @@ import (
 	"net/url"
 )
 
-// Repository is the GitHub repository Hop's releases are published in, the
-// `updates.github` of mygo.json.
+// Repository is the GitHub repository Hop's releases are published in.
 const Repository = "marukolibro/Hop"
+
+// UpdateChannelTag is the persistent non-latest GitHub release tag that hosts
+// Hop's signed update manifests, archives and delta patches, keeping the
+// user-facing versioned releases uncluttered.
+const UpdateChannelTag = "updates"
 
 // userAgent is ASCII on purpose: GitHub's release store answers 400 to a
 // User-Agent with other bytes for every file its CDN has not cached yet.
@@ -42,7 +46,7 @@ func ManifestURL(goos string, goarch string) (string, error) {
 	default:
 		return "", fmt.Errorf("%w (os=%s arch=%s)", ErrNoRelease, goos, goarch)
 	}
-	return "https://github.com/" + Repository + "/releases/latest/download/update-" + target + ".json", nil
+	return "https://github.com/" + Repository + "/releases/download/" + UpdateChannelTag + "/update-" + target + ".json", nil
 }
 
 // Source is a mygo.UpdateSource that fetches the manifest and the files it

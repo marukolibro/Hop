@@ -1,0 +1,114 @@
+name: Publish Updates
+
+# Promotes the staged manifests for a newly published v<version> release to
+# live on the internal `updates` release, then prunes superseded archives and
+# deltas no longer referenced by either live manifest.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to promote (e.g. v0.7.0)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-updates
+  cancel-in-progress: false
+
+env:
+  UPDATE_CHANNEL_TAG: updates
+
+jobs:
+  promote:
+    name: Promote update manifests
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (startsWith(github.event.release.tag_name, 'v') && !github.event.release.prerelease)
+    steps:
+      - name: Promote staged manifests and prune obsolete update assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_TAG: ${{ github.event.inputs.tag || github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          case "$TARGET_TAG" in
+            v*) version="${TARGET_TAG#v}" ;;
+            *) echo "::error::expected a v<version> tag, got $TARGET_TAG"; exit 1 ;;
+          esac
+
+          work=$(mktemp -d)
+          manifests=()
+          staging_names=()
+          for target in darwin-universal windows-amd64; do
+            staged="staging-${version}-update-${target}.json"
+            live="update-${target}.json"
+            gh release download "$UPDATE_CHANNEL_TAG" --repo "$GITHUB_REPOSITORY" \
+              --pattern "$staged" --dir "$work"
+            test "$(jq -r .version "$work/$staged")" = "$version"
+            test -n "$(jq -r '.signature // empty' "$work/$staged")"
+            cp "$work/$staged" "$work/$live"
+            manifests+=("$work/$live")
+            staging_names+=("$staged")
+          done
+
+          # Publish both live manifests atomically after validation.
+          gh release upload "$UPDATE_CHANNEL_TAG" --repo "$GITHUB_REPOSITORY" \
+            --clobber "${manifests[@]}"
+
+          # Remove this version's staging manifests now that live ones are up.
+          for staged in "${staging_names[@]}"; do
+            gh release delete-asset "$UPDATE_CHANNEL_TAG" "$staged" \
+              --repo "$GITHUB_REPOSITORY" --yes || true
+          done
+
+          # Build the keep-list from all files referenced by the live manifests
+          # (current archive, current deltas, and previous archives needed to
+          # build deltas for the next release), plus any other in-flight drafts.
+          keep_file="$work/keep.txt"
+          {
+            echo "update-darwin-universal.json"
+            echo "update-windows-amd64.json"
+            for m in "${manifests[@]}"; do
+              jq -r '
+                [.url, (.deltas // [] | .[].url), (.previous // [] | .[].url)]
+                | .[]
+                | select(type == "string" and length > 0)
+                | split("/") | last
+              ' "$m"
+            done
+          } | sort -u > "$keep_file"
+
+          all_assets=$(gh release view "$UPDATE_CHANNEL_TAG" --repo "$GITHUB_REPOSITORY" \
+            --json assets --jq '.assets[].name')
+
+          # Keep assets belonging to any other staged (draft) versions too.
+          staged_versions=$(printf '%s\n' "$all_assets" | sed -n 's/^staging-\(.*\)-update-.*\.json$/\1/p' | sort -u || true)
+
+          while IFS= read -r asset; do
+            [ -n "$asset" ] || continue
+            if grep -Fxq "$asset" "$keep_file"; then
+              continue
+            fi
+            case "$asset" in
+              staging-*) continue ;;
+            esac
+            keep_for_draft=false
+            while IFS= read -r sv; do
+              [ -n "$sv" ] || continue
+              case "$asset" in
+                "hop-${sv}-"* | *"-to-${sv}-"*) keep_for_draft=true ;;
+              esac
+            done <<< "$staged_versions"
+            if [ "$keep_for_draft" = "true" ]; then
+              continue
+            fi
+            echo "Pruning obsolete update asset: $asset"
+            gh release delete-asset "$UPDATE_CHANNEL_TAG" "$asset" \
+              --repo "$GITHUB_REPOSITORY" --yes
+          done <<< "$all_assets"

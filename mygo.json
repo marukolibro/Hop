@@ -7,8 +7,9 @@
   "urlSchemes": ["clash", "mihomo", "hop"],
   "updates": {
     "publicKey": "qIKeKUovG7mr/iygM3lK+eFJU9DIyyFkHYAbV73GcVU=",
-    "github": "marukolibro/Hop",
-    "privateKey": "~/Library/Application Support/mygo/update-keys/mygo-update.key"
+    "url": "https://github.com/marukolibro/Hop/releases/download/updates",
+    "privateKey": "~/Library/Application Support/mygo/update-keys/mygo-update.key",
+    "deltas": 2
   },
   "i18n": {
     "dir": "locales",

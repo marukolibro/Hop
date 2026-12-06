@@ -1,15 +1,14 @@
 #!/bin/sh
-# Builds Hop's signed release for Apple silicon. --dry-run builds and lists
-# the files; --publish also uploads them as a draft release and prints the
-# command that publishes it. The user reviews the draft, then runs that
-# command. The update private key is required: from MYGO_UPDATER_PRIVATE_KEY,
-# or from the path in mygo.json's updates.privateKey. The key never appears
-# in the repository or this output.
+# Builds and verifies Hop's signed universal macOS release locally without
+# uploading. Official multi-platform releases are built and split across the
+# public v<version> release and the internal `updates` release by
+# .github/workflows/release.yml when a v<version> tag is pushed.
 #
-# It builds one universal app: mygo combines the arm64 and amd64 cores and
-# helpers, both fetched and built here.
+# The update private key is required: from MYGO_UPDATER_PRIVATE_KEY, or from
+# the path in mygo.json's updates.privateKey. The key never appears in the
+# repository or this output.
 #
-# usage: scripts/release.sh --dry-run | --publish
+# usage: scripts/release.sh [--dry-run]
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -20,14 +19,14 @@ die() {
 	exit 1
 }
 
-if [ "$#" -ne 1 ]; then
-	echo "usage: $0 --dry-run | --publish" >&2
+if [ "$#" -gt 1 ]; then
+	echo "usage: $0 [--dry-run]" >&2
 	exit 2
 fi
-case "$1" in
---dry-run | --publish) mode=$1 ;;
+case "${1:---dry-run}" in
+--dry-run) ;;
 *)
-	echo "usage: $0 --dry-run | --publish" >&2
+	echo "usage: $0 [--dry-run]" >&2
 	exit 2
 	;;
 esac
@@ -36,8 +35,8 @@ command -v jq >/dev/null 2>&1 || die "jq is required"
 
 version=$(jq -r '.version // empty' mygo.json)
 [ -n "$version" ] || die "mygo.json has no version"
-github=$(jq -r '.updates.github // empty' mygo.json)
-[ -n "$github" ] || die "mygo.json has no updates.github"
+update_url=$(jq -r '.updates.url // empty' mygo.json)
+[ -n "$update_url" ] || die "mygo.json has no updates.url"
 tag="v$version"
 
 grep -Fqx "## $version" CHANGELOG.md || die "CHANGELOG.md has no \"## $version\" section"
@@ -52,9 +51,6 @@ notes=$(awk -v v="$version" '
 if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
 	die "tag $tag already exists; bump the version or remove the tag"
 fi
-if command -v gh >/dev/null 2>&1 && gh release view "$tag" --repo "$github" >/dev/null 2>&1; then
-	die "release $tag already exists on GitHub; bump the version"
-fi
 
 if [ -z "${MYGO_UPDATER_PRIVATE_KEY:-}" ]; then
 	key=$(jq -r '.updates.privateKey // empty' mygo.json)
@@ -67,39 +63,39 @@ if [ -z "${MYGO_UPDATER_PRIVATE_KEY:-}" ]; then
 	[ -f "$key" ] || die "the update private key is missing (updates.privateKey in mygo.json)"
 fi
 
-# The key signs the archive and manifest; mygo needs it to make the update.
+# Swap in the macOS rounded icon for the build and restore the master icon on exit.
+icon_backup=$(mktemp "${TMPDIR:-/tmp}/hop-icon.XXXXXX")
+cp resources/icon.png "$icon_backup"
+cleanup() {
+	cp "$icon_backup" resources/icon.png
+	rm -f "$icon_backup"
+}
+trap cleanup EXIT INT TERM
+cp packaging/icon-macos.png resources/icon.png
+
+# Build one universal app: mygo combines the arm64 and amd64 cores and helpers.
 scripts/fetch-mihomo.sh darwin-arm64
 scripts/fetch-mihomo.sh darwin-amd64
 scripts/build-helper.sh darwin-arm64
 scripts/build-helper.sh darwin-amd64
 
-if [ "$mode" = --dry-run ]; then
-	go tool mygo build -platform darwin/universal -skip-dmg
-else
-	go tool mygo build -platform darwin/universal -skip-dmg -upload
-fi
+go tool mygo build -platform darwin/universal -skip-dmg
 
 out=$(jq -r '.out // "build"' mygo.json)
 dir="$root/$out/darwin-universal"
 app="$dir/Hop.app"
-archive=$(find "$dir" -maxdepth 1 -name '*.tar.gz' -print -quit)
+archive="$dir/hop-$version-darwin-universal.tar.gz"
 manifest="$dir/update-darwin-universal.json"
 [ -d "$app" ] || die "the build made no Hop.app"
-[ -n "$archive" ] || die "the build made no update archive"
+[ -f "$archive" ] || die "the build made no update archive"
 [ -f "$manifest" ] || die "the build made no update manifest"
-manifest_version=$(plutil -extract version raw -o - "$manifest")
+manifest_version=$(jq -r '.version // empty' "$manifest")
 [ "$manifest_version" = "$version" ] || die "the update manifest is for $manifest_version, not $version"
-[ -n "$(plutil -extract signature raw -o - "$manifest")" ] || die "the update archive is not signed; check the update private key"
+[ -n "$(jq -r '.signature // empty' "$manifest")" ] || die "the update archive is not signed; check the update private key"
 
-echo "Built Hop $version"
+echo "Built Hop $version (dry run; nothing was uploaded):"
 echo "  $app"
 echo "  $archive"
 echo "  $manifest"
-
-if [ "$mode" = --dry-run ]; then
-	echo "Dry run: nothing was uploaded."
-	exit 0
-fi
-
-echo "The draft release $tag is uploaded. Review it, then publish with:"
-echo "  gh release edit $tag --draft=false"
+echo "To publish an official macOS + Windows release, tag and push:"
+echo "  git tag $tag && git push origin $tag"
