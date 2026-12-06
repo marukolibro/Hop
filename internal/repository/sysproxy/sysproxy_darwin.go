@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -17,7 +18,7 @@ import (
 // Current reads the proxy macOS applies now, that of the primary network
 // service, as `scutil --proxy` reports it.
 func (c *Controller) Current(ctx context.Context) (model.SystemProxyState, error) {
-	out, err := exec.CommandContext(ctx, "scutil", "--proxy").Output()
+	out, err := exec.CommandContext(ctx, "/usr/sbin/scutil", "--proxy").Output()
 	if err != nil {
 		return model.SystemProxyState{}, fmt.Errorf("read the system proxy (scutil --proxy): %w", err)
 	}
@@ -48,23 +49,30 @@ func parseScutil(out string) model.SystemProxyState {
 	}
 }
 
-// Set points the web, secure web and SOCKS proxies of every enabled network
+// Set points the web, secure web and SOCKS proxies of every active network
 // service at host:port, and configures bypass domains so local and LAN traffic
-// skips the proxy.
+// skips the proxy. Any protocol or bypass list already matching in
+// preferences.plist is skipped to avoid redundant networksetup commits.
 func (c *Controller) Set(ctx context.Context, host string, port int, bypass []string) error {
-	services, err := netservice.List(ctx)
+	services, err := netservice.ActiveServices(ctx)
 	if err != nil {
 		return err
 	}
 	p := strconv.Itoa(port)
-	for _, service := range services {
-		commands := [][]string{
-			{"-setwebproxy", service, host, p},
-			{"-setsecurewebproxy", service, host, p},
-			{"-setsocksfirewallproxy", service, host, p},
+	want := model.ProxyEndpoint{Enabled: true, Host: host, Port: port}
+	for _, svc := range services {
+		var commands [][]string
+		if svc.HTTP != want {
+			commands = append(commands, []string{"-setwebproxy", svc.Name, host, p})
 		}
-		if len(bypass) > 0 {
-			bypassArgs := append([]string{"-setproxybypassdomains", service}, bypass...)
+		if svc.HTTPS != want {
+			commands = append(commands, []string{"-setsecurewebproxy", svc.Name, host, p})
+		}
+		if svc.SOCKS != want {
+			commands = append(commands, []string{"-setsocksfirewallproxy", svc.Name, host, p})
+		}
+		if len(bypass) > 0 && !slices.Equal(svc.Bypass, bypass) {
+			bypassArgs := append([]string{"-setproxybypassdomains", svc.Name}, bypass...)
 			commands = append(commands, bypassArgs)
 		}
 		for _, args := range commands {
@@ -76,19 +84,27 @@ func (c *Controller) Set(ctx context.Context, host string, port int, bypass []st
 	return nil
 }
 
-// Clear turns the web, secure web and SOCKS proxies of every enabled network
-// service off.
+// Clear turns off the web, secure web and SOCKS proxies of every enabled
+// network service that currently has any of them enabled. Reading
+// preferences.plist first avoids calling networksetup on services whose
+// proxies are already off.
 func (c *Controller) Clear(ctx context.Context) error {
-	services, err := netservice.List(ctx)
+	services, err := netservice.AllServices(ctx)
 	if err != nil {
 		return err
 	}
-	for _, service := range services {
-		for _, args := range [][]string{
-			{"-setwebproxystate", service, "off"},
-			{"-setsecurewebproxystate", service, "off"},
-			{"-setsocksfirewallproxystate", service, "off"},
-		} {
+	for _, svc := range services {
+		var commands [][]string
+		if svc.HTTP.Enabled {
+			commands = append(commands, []string{"-setwebproxystate", svc.Name, "off"})
+		}
+		if svc.HTTPS.Enabled {
+			commands = append(commands, []string{"-setsecurewebproxystate", svc.Name, "off"})
+		}
+		if svc.SOCKS.Enabled {
+			commands = append(commands, []string{"-setsocksfirewallproxystate", svc.Name, "off"})
+		}
+		for _, args := range commands {
 			if err := netservice.Run(ctx, args); err != nil {
 				return err
 			}

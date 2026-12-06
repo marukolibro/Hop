@@ -199,6 +199,7 @@ type SystemProxyService interface {
 // runs, keeps that core on the release Hop chose, and removes the helper when
 // the user asks.
 type TunService interface {
+	UnderHelper() bool
 	Status(ctx context.Context) (model.TunStatus, error)
 	Enable(ctx context.Context) error
 	Disable(ctx context.Context) error

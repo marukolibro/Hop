@@ -112,13 +112,18 @@ func (d *Dashboard) submitTunInstall() {
 	d.runTun(true)
 }
 
-// runTun applies on in the background. The core that comes out of it serves
-// the same controller, reloaded or moved into the helper, so the streams and
-// the views are read anew under it.
+// runTun applies on in the background. When the core already runs under the
+// helper, toggling TUN is a hot reload on the same process, so the streams
+// stay up and the UI avoids a full watcher/latency restart. Only moving the
+// core into the helper restarts the watchers and reloads the views.
 func (d *Dashboard) runTun(on bool) {
 	s := &d.tun
-	d.stopWatchers()
-	gen := d.nextViewGen()
+	hotReload := d.services.Tun.UnderHelper()
+	var gen int
+	if !hotReload {
+		d.stopWatchers()
+		gen = d.nextViewGen()
+	}
 	ctx, win := d.opCtx, d.opWin
 	go func() {
 		var err error
@@ -144,9 +149,11 @@ func (d *Dashboard) runTun(on bool) {
 				next.Tun = on
 				d.saveSettings(next)
 			}
-			d.startWatchers(ctx, win)
-			go d.startupTest(ctx, win, gen)
-			go d.loadCore(ctx, win)
+			if !hotReload {
+				d.startWatchers(ctx, win)
+				go d.startupTest(ctx, win, gen)
+				go d.loadCore(ctx, win)
+			}
 		})
 	}()
 }

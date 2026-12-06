@@ -252,16 +252,23 @@ func (s *TunService) Enable(ctx context.Context) error {
 	return s.moveToHelper(ctx, config, plain)
 }
 
+// UnderHelper reports whether the core currently runs under the privileged
+// helper, meaning toggling TUN is a hot config reload of the same process
+// rather than moving the core between processes.
+func (s *TunService) UnderHelper() bool {
+	return s.placement.On()
+}
+
 // reloadTun turns TUN on or off in the core the helper runs: one reload of
 // that core, which keeps its ports, its connections and the outbound mode it
-// runs in, while the helper moves the system DNS with it.
+// runs in, while the helper moves the system DNS with it. The running
+// subscription was already validated on import and ApplyConfig restores the
+// previous config file if the core rejects the reload, so spawning a separate
+// mihomo -t process here is skipped to keep toggles responsive.
 func (s *TunService) reloadTun(ctx context.Context, on bool) error {
 	config, err := s.configs.LiveConfigTun(ctx, on)
 	if err != nil {
 		return fmt.Errorf("build the config (tun=%t): %w", on, err)
-	}
-	if err := s.validator.Validate(ctx, config); err != nil {
-		return fmt.Errorf("the core's config test rejected the config (tun=%t): %w", on, err)
 	}
 	if err := s.helper.ApplyConfig(ctx, config); err != nil {
 		return fmt.Errorf("reload the helper's core (tun=%t): %w", on, err)

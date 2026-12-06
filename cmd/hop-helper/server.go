@@ -687,18 +687,23 @@ func (s *server) clearCore() {
 	s.config, s.tun = "", false
 }
 
-// takeoverDNS points every enabled service's DNS at Hop's resolvers and
+// takeoverDNS points every active service's DNS at Hop's resolvers and
 // flushes the cache, after keeping what was set in the backup file: that
 // file is written before anything changes, so a crash can always undo the
 // change. On an error nothing is left managed — what was changed is put
 // back, and the error says whether that worked. A caller may hold mu (the
-// lock order is mu, then dnsMu); it runs networksetup.
+// lock order is mu, then dnsMu); it reads preferences.plist once and runs
+// networksetup only for active services whose DNS differs.
 func (s *server) takeoverDNS(ctx context.Context) error {
 	if !s.opts.manageDNS {
 		return nil
 	}
 	s.dnsMu.Lock()
 	defer s.dnsMu.Unlock()
+	services, err := netservice.ActiveServices(ctx)
+	if err != nil {
+		return err
+	}
 	backupPath := s.dnsBackupPath()
 	if _, err := os.Stat(backupPath); err == nil {
 		// A leftover backup means an earlier restore did not finish, and what
@@ -708,22 +713,25 @@ func (s *server) takeoverDNS(ctx context.Context) error {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("check for a DNS backup (path=%q): %w", backupPath, err)
 	} else {
-		backup, err := readDNSBackup(ctx)
-		if err != nil {
-			return err
+		backup := sysdns.Backup{Services: make(map[string][]string, len(services))}
+		for _, svc := range services {
+			servers := svc.DNS
+			if servers == nil {
+				servers = []string{}
+			}
+			backup.Services[svc.Name] = servers
 		}
 		if err := writeDNSBackup(backupPath, backup); err != nil {
 			return err
 		}
 	}
-	services, err := netservice.List(ctx)
-	if err != nil {
-		return err
-	}
 	resolvers := managedResolvers
-	for _, service := range services {
-		if err := sysdns.Write(ctx, service, resolvers); err != nil {
-			return errors.Join(fmt.Errorf("point the DNS of %q at Hop's resolvers: %w", service, err), s.restoreFresh())
+	for _, svc := range services {
+		if slices.Equal(svc.DNS, resolvers) {
+			continue
+		}
+		if err := sysdns.Write(ctx, svc.Name, resolvers); err != nil {
+			return errors.Join(fmt.Errorf("point the DNS of %q at Hop's resolvers: %w", svc.Name, err), s.restoreFresh())
 		}
 	}
 	if err := sysdns.FlushCache(ctx); err != nil {
@@ -773,19 +781,23 @@ func (s *server) restoreLocked(ctx context.Context) error {
 		s.dnsManaged.Store(true)
 		return fmt.Errorf("read the DNS backup (path=%q): %w", backupPath, err)
 	}
-	services, err := netservice.List(ctx)
+	services, err := netservice.AllServices(ctx)
 	if err != nil {
 		s.dnsManaged.Store(true)
 		return err
 	}
-	enabled := make(map[string]struct{}, len(services))
-	for _, service := range services {
-		enabled[service] = struct{}{}
+	current := make(map[string][]string, len(services))
+	for _, svc := range services {
+		current[svc.Name] = svc.DNS
 	}
 	var failures []error
 	for _, service := range sortedServiceNames(backup.Services) {
-		if _, ok := enabled[service]; !ok {
+		cur, ok := current[service]
+		if !ok {
 			slog.Warn("a network service in the DNS backup no longer exists; skipping it", "service", service)
+			continue
+		}
+		if slices.Equal(cur, backup.Services[service]) {
 			continue
 		}
 		if err := sysdns.Write(ctx, service, backup.Services[service]); err != nil {
@@ -809,24 +821,6 @@ func (s *server) restoreLocked(ctx context.Context) error {
 // dnsBackupPath is the backup file under the helper's own home.
 func (s *server) dnsBackupPath() string {
 	return filepath.Join(s.opts.home, dnsBackupFileName)
-}
-
-// readDNSBackup reads the DNS of every enabled service before anything
-// changes it.
-func readDNSBackup(ctx context.Context) (sysdns.Backup, error) {
-	services, err := netservice.List(ctx)
-	if err != nil {
-		return sysdns.Backup{}, err
-	}
-	backup := sysdns.Backup{Services: make(map[string][]string, len(services))}
-	for _, service := range services {
-		servers, err := sysdns.Read(ctx, service)
-		if err != nil {
-			return sysdns.Backup{}, fmt.Errorf("read the DNS of %q: %w", service, err)
-		}
-		backup.Services[service] = servers
-	}
-	return backup, nil
 }
 
 // writeDNSBackup stores the backup through a temporary file, so a crash

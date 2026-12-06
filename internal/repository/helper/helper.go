@@ -29,8 +29,11 @@ import (
 // on or off takes the system DNS over or gives it back, an install replaces a
 // running core and restarts it on the new one, and the status says whether the
 // core runs TUN and counts its supervised restarts, where 11 did all of that
-// only through a stop and a start and reported no count.
-const Version = "12"
+// only through a stop and a start and reported no count, and version 13 reads
+// network services from preferences.plist and updates DNS only on active
+// services whose servers changed, instead of invoking networksetup across
+// every inactive service.
+const Version = "13"
 
 // LANSources are the only source ranges a core run as root may be told to
 // answer when the config serves the network: this computer and the private

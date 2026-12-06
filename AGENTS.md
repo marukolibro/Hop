@@ -113,7 +113,7 @@ never interfere with one.
   inside `helper.LANSources` (the one list the app writes too), and refuses a
   config with listeners of its own (the app writes none); `TestHelperServesItsCore` checks that
   against a real helper. That rule is a privileged boundary: widening it needs
-  the user's say, and it changes `helper.Version` (now 12), which makes an
+  the user's say, and it changes `helper.Version` (now 13), which makes an
   installed older helper be replaced on the user's authorization.
 - The unlock check is the services card and its dialog (`service/unlock.go`,
   `repository/unlock`). Its requests go through the mixed port, where the
@@ -555,19 +555,22 @@ system proxy back. The repository's `install.ps1` only forwards to it. Neither
 script has been run on a real Windows PC by us, so try the release's one on a
 real PC after a MyGo upgrade.
 
-Releases are built by `.github/workflows/release.yml` when a `v<version>`
-tag is pushed: it checks the tag against `mygo.json` and `CHANGELOG.md`,
-builds and signs with the `MYGO_UPDATER_PRIVATE_KEY` repository secret, and
-uploads to a draft release that a person publishes. `ci.yml` runs the checks of
-"Verify every change" on every push and pull request. Locally, `scripts/release.sh` does the
-same: `--dry-run` (build and list) or
-`--publish` (build with `mygo build -upload`, which creates a draft release;
-the script then prints the `gh release edit v<version> --draft=false` command
-for the user to run after review). It refuses a dirty tree, a changelog
-without the version, an existing tag, and a build without the signing key.
-The release workflow builds `darwin/universal` and `windows/amd64` (an NSIS installer, not code signed); `scripts/release.sh` builds only the former. Never use shared or third-party signing
-certificates. A Developer ID with notarization (MyGo's
-`macos.signingIdentity` and `notarize`) waits for a public release.
+Releases use a dual-track layout on GitHub, built by `.github/workflows/release.yml`
+when a `v<version>` tag is pushed: it checks the tag against `mygo.json` and
+`CHANGELOG.md`, builds and signs with the `MYGO_UPDATER_PRIVATE_KEY` repository
+secret (`mygo.json` sets `updates.url` to the persistent non-latest `updates`
+release and `updates.deltas` to 2), uploads the update archives (`.tar.gz`),
+delta patches (`.delta`), and staged manifests (`staging-<version>-update-*.json`)
+to the `updates` release, and uploads only the user-facing downloads
+(`hop-setup-<version>-amd64.exe`, `SHA256SUMS`, `install.sh`, `install.ps1`, plus
+the two tiny `update-*.json` files while `LEGACY_MANIFEST_BRIDGE` stays `"true"`
+for `<= 0.6.9` clients) to the draft `v<version>` release. When a person publishes
+that draft, `.github/workflows/publish-updates.yml` promotes the staged manifests
+to live on `updates` and prunes obsolete archives and deltas. `ci.yml` runs the
+checks of "Verify every change" on every push and pull request. Locally,
+`scripts/release.sh` runs a `--dry-run` universal macOS build and check. Never use
+shared or third-party signing certificates. A Developer ID with notarization
+(MyGo's `macos.signingIdentity` and `notarize`) waits for a public release.
 
 ## Website
 

@@ -63,12 +63,15 @@ func (d *Dashboard) beginSystemProxy(on bool) {
 			a = actionSystemProxyOff
 			err = d.services.SystemProxy.Disable(ctx)
 		}
-		var closeErr error
 		if !on && err == nil {
 			// Connections apps opened through the proxy outlive it: cut
-			// them, so the apps reconnect directly and no traffic keeps
-			// flowing through Hop once it is off.
-			closeErr = d.services.Monitor.CloseAllConnections(ctx)
+			// them asynchronously so the switch responds immediately while
+			// apps reconnect directly.
+			go func() {
+				if closeErr := d.services.Monitor.CloseAllConnections(ctx); closeErr != nil {
+					win.Update(func() { d.fail(actionCloseConnection, closeErr) })
+				}
+			}()
 		}
 		status, statusErr := d.services.SystemProxy.Status(ctx)
 		win.Update(func() {
@@ -77,9 +80,6 @@ func (d *Dashboard) beginSystemProxy(on bool) {
 			if err != nil {
 				d.fail(a, err)
 				return
-			}
-			if closeErr != nil {
-				d.fail(actionCloseConnection, closeErr)
 			}
 			next := d.settings.settings
 			next.SystemProxy = on
