@@ -17,7 +17,9 @@ const (
 	fontSecondary float32 = 12
 	fontBody      float32 = 13
 	fontEmphasis  float32 = 14
-	fontHeadline  float32 = 18
+	// fontFlyoutRate is the numeric throughput readout in the menu bar flyout.
+	fontFlyoutRate float32 = 17
+	fontHeadline   float32 = 18
 	// fontExit is the hero's exit name.
 	fontExit float32 = 22
 	fontStat float32 = 30

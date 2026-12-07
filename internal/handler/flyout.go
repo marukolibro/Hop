@@ -226,7 +226,7 @@ func (d *Dashboard) flyoutRoute(c *ui.Context, t *ui.Theme) {
 func compactSpeed(c *ui.Context, t *ui.Theme, arrow string, r readout, color ui.Color) {
 	ui.Row(c.Key(arrow)).Width(compactSpeedWidth).Gap(4).AlignItems(ui.End).Children(func() {
 		ui.Text(c, arrow).FontSize(fontBody).FontWeight(weightBold).TextColor(color)
-		ui.Text(c, r.value).FontSize(17).FontWeight(weightSemibold).LetterSpacing(-0.3).FontFeatures("tnum").
+		ui.Text(c, r.value).FontSize(fontFlyoutRate).FontWeight(weightSemibold).LetterSpacing(-0.3).FontFeatures("tnum").
 			ContentTransition(ui.ContentTransition{Numeric: true})
 		ui.Text(c, r.unit).FontSize(fontCaption).TextColor(t.TextMuted).Margin(0, 0, 2, 0)
 	})
