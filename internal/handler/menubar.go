@@ -87,7 +87,11 @@ func NewMenuBar(win *mygo.Window, d *Dashboard) (*MenuBar, error) {
 	if err != nil {
 		return nil, err
 	}
-	tray, err := mygo.NewTray(mygo.TrayOptions{Icon: icon, IconIsTemplate: initialVis.template, ToolTip: "Hop"})
+	initialTip := "Hop"
+	if d.isDev {
+		initialTip = "Hop (Dev)"
+	}
+	tray, err := mygo.NewTray(mygo.TrayOptions{Icon: icon, IconIsTemplate: initialVis.template, ToolTip: initialTip})
 	if err != nil {
 		return nil, fmt.Errorf("create menu bar item: %w", err)
 	}
@@ -394,6 +398,9 @@ func (m *MenuBar) updateTooltip(state trayState) {
 	tip := locales.TrayTooltip(m.d.statusText())
 	if state == trayStateTun {
 		tip = locales.TrayTooltipTun()
+	}
+	if m.d.isDev {
+		tip = "[Dev] " + tip
 	}
 	if tip == m.tooltip {
 		return

@@ -91,12 +91,6 @@ func (e startupError) Error() string { return e.err.Error() }
 func (e startupError) Unwrap() error { return e.err }
 
 func run() (err error) {
-	// On Windows and Linux a deep link launches a second process; forward its
-	// arguments to the running release instance and exit cleanly before opening
-	// logs or ports. Dev builds stay independent so they run beside release.
-	if !mygo.IsDev() && !mygo.App.RequestSingleInstanceLock() {
-		return nil
-	}
 	// uiStarted is set once the app's run loop takes over; an error before
 	// that is a startupError.
 	uiStarted := false
@@ -105,6 +99,16 @@ func run() (err error) {
 			err = startupError{err: err}
 		}
 	}()
+	instance, err := config.ResolveInstance(mygo.IsDev())
+	if err != nil {
+		return err
+	}
+	// On Windows and Linux a deep link launches a second process; forward its
+	// arguments to the running release instance and exit cleanly before opening
+	// logs or ports. Dev instances stay independent so they run beside release.
+	if !instance.IsDev && !mygo.App.RequestSingleInstanceLock() {
+		return nil
+	}
 	userConfigDir, err := os.UserConfigDir()
 	if err != nil {
 		return fmt.Errorf("locate user config dir: %w", err)
@@ -113,7 +117,6 @@ func run() (err error) {
 	if err != nil {
 		return fmt.Errorf("locate app resources: %w", err)
 	}
-	instance := runningInstance()
 	cfg, err := config.Load(instance, userConfigDir, resourcesDir)
 	if err != nil {
 		return err
@@ -150,6 +153,9 @@ func run() (err error) {
 		return err
 	}
 	cfg.MixedPort = mixedPort
+	if instance.IsDev {
+		slog.Info("starting isolated development instance", "appDir", cfg.AppDir, "mixedPort", cfg.MixedPort, "controller", cfg.ControllerAddr)
+	}
 	portState := service.NewMixedPortState(mixedPort)
 	traffic, err := service.NewTrafficService(store)
 	if err != nil {
@@ -339,7 +345,7 @@ func run() (err error) {
 		AppUpdate:     appUpdateService,
 		SystemProxy:   systemProxy,
 		Tun:           tun,
-		LoginItem:     mygo.App,
+		LoginItem:     loginItemFor(instance),
 		Folders:       mygo.Shell,
 		LogDir:        cfg.LogDir,
 		ExitIP:        service.NewExitIPService(exitip.NewClient(exitip.TraceURL, hopProxyClient(portState))),
@@ -348,6 +354,7 @@ func run() (err error) {
 		LAN:           lanService,
 		Port:          portService,
 	}, bindAddress, userSettings, appVersion)
+	dashboard.SetDevInstance(instance.IsDev)
 	// The dashboard hears what supervision does after a crash before the
 	// core starts, so the first crash cannot go unreported.
 	runner.OnRestart(dashboard.ReportCoreRestart)
@@ -394,18 +401,22 @@ func run() (err error) {
 		}
 		// Started at login, Hop runs in the menu bar only: no window and no
 		// Dock icon until the user opens it.
-		atLogin := mygo.App.WasOpenedAtLogin()
+		atLogin := !instance.IsDev && mygo.App.WasOpenedAtLogin()
 		if atLogin {
 			mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
 		}
+		winTitle, stateKey := "Hop", "main"
+		if instance.IsDev {
+			winTitle, stateKey = "Hop (Dev)", "main-dev"
+		}
 		win := mygo.NewWindow(mygo.WindowOptions{
 			Hidden:    atLogin,
-			Title:     "Hop",
+			Title:     winTitle,
 			Width:     860,
 			Height:    720,
 			MinWidth:  640,
 			MinHeight: 440,
-			StateKey:  "main",
+			StateKey:  stateKey,
 			Content:   ui.View(dashboard.View),
 			// The header is the title bar: the traffic lights sit on its
 			// centre line, level with the switches beside them.
@@ -491,14 +502,23 @@ func helperAccess(instance config.Instance) (helperConnection, helperConnection,
 	return helper.NewClient(helper.SocketPath, helperCallTimeout), helper.NewClient(helper.SocketPath, geodataHelperTimeout), helper.Installer{}
 }
 
-// runningInstance is the development instance under mygo dev and the
-// release one otherwise, so a dev build never shares files, ports or the core
-// with an installed Hop.
-func runningInstance() config.Instance {
-	if mygo.IsDev() {
-		return config.Development
+// disabledLoginItem prevents development instances from changing the system
+// login item.
+type disabledLoginItem struct{}
+
+func (disabledLoginItem) OpenAtLogin() bool { return false }
+
+func (disabledLoginItem) SetOpenAtLogin(bool) error {
+	return errors.New("open at login is disabled in development instances")
+}
+
+// loginItemFor returns mygo.App for release instances and a no-op guard that
+// refuses writes for development instances.
+func loginItemFor(instance config.Instance) handler.LoginItem {
+	if instance.IsDev {
+		return disabledLoginItem{}
 	}
-	return config.Release
+	return mygo.App
 }
 
 // windowVibrancy is the material behind the main window: the macOS material,

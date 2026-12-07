@@ -21,6 +21,8 @@ import (
 
 const (
 	envMihomoBinary = "HOP_MIHOMO_BINARY"
+	envInstance     = "HOP_INSTANCE"
+	envAppDir       = "HOP_APP_DIR"
 
 	secretBytes = 16
 
@@ -52,13 +54,41 @@ type Instance struct {
 	// helper. There is one helper per machine, so only the installed Hop
 	// does: another instance would stop or replace the core under it.
 	UsesHelper bool
+	// IsDev reports whether this instance is an isolated development copy
+	// rather than the installed release. Development copies skip the
+	// single-instance lock, keep separate window labels and geometry, and
+	// never touch the system login item.
+	IsDev bool
 }
 
-// Release is the installed Hop. Development is the build run by mygo dev.
+// Release is the installed Hop. Development is the isolated build run by
+// mygo dev or with HOP_INSTANCE=dev.
 var (
 	Release     = Instance{AppDirName: "hop", MixedPort: 17890, ControllerAddr: "127.0.0.1:19090", NodeDNSAddr: "127.0.0.1:17853", UsesHelper: true}
-	Development = Instance{AppDirName: "hop-dev", MixedPort: 17892, ControllerAddr: "127.0.0.1:19092", NodeDNSAddr: "127.0.0.1:17855", UsesHelper: false}
+	Development = Instance{AppDirName: "hop-dev", MixedPort: 17892, ControllerAddr: "127.0.0.1:19092", NodeDNSAddr: "127.0.0.1:17855", UsesHelper: false, IsDev: true}
 )
+
+// ResolveInstance picks the instance from HOP_INSTANCE ("dev" or "release"),
+// defaulting to Development when devBuild is true and Release otherwise. Any
+// other non-empty value is an explicit error so a typo never steers a test
+// run onto the installed release's files or helper.
+func ResolveInstance(devBuild bool) (Instance, error) {
+	raw := os.Getenv(envInstance)
+	if raw == "" {
+		if devBuild {
+			return Development, nil
+		}
+		return Release, nil
+	}
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "dev":
+		return Development, nil
+	case "release":
+		return Release, nil
+	default:
+		return Instance{}, fmt.Errorf("invalid %s=%q: want \"dev\" or \"release\"", envInstance, raw)
+	}
+}
 
 // Config is everything the sidecar core and its controller client need.
 type Config struct {
@@ -90,10 +120,14 @@ type Config struct {
 }
 
 // Load reads the configuration of instance; the core keeps its files under
-// userConfigDir/<instance's directory>, apart from any other Clash client.
-// resourcesDir is where the app's resources are, which hold the bundled core.
+// userConfigDir/<instance's directory> (or HOP_APP_DIR for non-helper
+// instances), apart from any other Clash client. resourcesDir is where the
+// app's resources are, which hold the bundled core.
 func Load(instance Instance, userConfigDir string, resourcesDir string) (Config, error) {
-	appDir := filepath.Join(userConfigDir, instance.AppDirName)
+	appDir, err := resolveAppDir(instance, userConfigDir)
+	if err != nil {
+		return Config{}, err
+	}
 	bundled, bundledErr := findBundledBinary(resourcesDir)
 	binary, origin, err := chooseBinary(appDir, bundled, bundledErr)
 	if err != nil {
@@ -120,6 +154,22 @@ func Load(instance Instance, userConfigDir string, resourcesDir string) (Config,
 		CoreOutput:     os.Stderr,
 		Secret:         secret,
 	}, nil
+}
+
+// resolveAppDir returns instance's data directory, honoring HOP_APP_DIR only
+// when the instance does not use the privileged helper.
+func resolveAppDir(instance Instance, userConfigDir string) (string, error) {
+	override := os.Getenv(envAppDir)
+	if override == "" {
+		return filepath.Join(userConfigDir, instance.AppDirName), nil
+	}
+	if instance.UsesHelper {
+		return "", fmt.Errorf("%s cannot be set for an instance that uses the privileged helper (set %s=dev)", envAppDir, envInstance)
+	}
+	if !filepath.IsAbs(override) {
+		return "", fmt.Errorf("%s must be an absolute path (got %q)", envAppDir, override)
+	}
+	return filepath.Clean(override), nil
 }
 
 // chooseBinary picks the core to run, in this order:

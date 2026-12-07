@@ -365,6 +365,8 @@ type Dashboard struct {
 	proxyHost string
 	// appVersion is Hop's own version, as the settings row shows it.
 	appVersion string
+	// isDev marks an isolated development instance (mygo dev or HOP_INSTANCE=dev).
+	isDev bool
 
 	page int
 	// activity is the view the activity page shows, one of the activity constants.
@@ -561,6 +563,12 @@ func NewDashboard(services Services, proxyHost string, settings model.Settings, 
 	d.syncTrafficSource()
 	d.stats = services.Traffic.Summary(time.Now())
 	return d
+}
+
+// SetDevInstance marks the dashboard as an isolated development instance so
+// labels such as the menu bar tooltip distinguish it from the release app.
+func (d *Dashboard) SetDevInstance(dev bool) {
+	d.isDev = dev
 }
 
 // SetWindowVisible records whether the main window is currently shown, so

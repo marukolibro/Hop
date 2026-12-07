@@ -64,12 +64,21 @@ never interfere with one.
   settings, see below) and `127.0.0.1:19090`
   (controller), plus `127.0.0.1:17853` (the core's DNS, opened only for a
   subscription that points its node servers at other names, see below). The
-  dev build (`mygo dev`) is its own instance (`config.Development`): ports
-  `17892`/`19092`/`17855` and its own data dir `hop-dev`, so it runs beside
-  an installed Hop and never reaps its core; it starts with no subscription.
-  It also never talks to the privileged helper (`helper.Absent`, `Instance.UsesHelper`):
-  the helper is one per machine, so a dev start or quit would stop the core
-  the installed Hop runs under it.
+  dev build (`mygo dev`, or any build with `HOP_INSTANCE=dev`) is its own
+  instance (`config.Development`, `IsDev: true`): ports `17892`/`19092`/`17855`
+  and its own data dir `hop-dev` (or an absolute `HOP_APP_DIR`, rejected on
+  helper-enabled release instances), so it runs beside an installed Hop without
+  taking the single-instance lock, touching the system login item
+  (`disabledLoginItem`), sharing window geometry (`main-dev`), or reaping the
+  release core; it starts with no subscription and shows `Hop (Dev)` / `[Dev]`
+  labels. It also never talks to the privileged helper (`helper.Absent`,
+  `Instance.UsesHelper`): the helper is one per machine, so a dev start or quit
+  would stop the core the installed Hop runs under it. Invalid `HOP_INSTANCE`
+  values fail at startup. Use `scripts/run-dev.sh` (`--build`, `--clone-data`,
+  `--fresh`, `--clean`) for side-by-side dev runs (`--clone-data` strips
+  secrets/port and forces `systemProxy`/`tun`/`globalShortcuts` off), and
+  `scripts/try-local.sh` (`--no-build`, `--restore`) to test real System Proxy
+  and TUN changes with a backup and graceful handoff from `/Applications/Hop.app`.
   The integration tests use `17891`/`19091`/`17854`. Check a port is free before
   adding one.
 - The mixed port is the one port the user can change (`service/mixed_port.go`,
