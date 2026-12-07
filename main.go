@@ -306,11 +306,14 @@ func run() (err error) {
 			if err := systemProxy.Disable(releaseCtx); err != nil {
 				slog.Error("could not clear the system proxy at quit", "error", err)
 			}
+			// Cancel background watchers before stopping the helper's core so
+			// WebSocket streams exit quietly instead of logging closed-socket
+			// warnings and errors during a normal quit.
+			cancel()
 			if err := tun.Release(releaseCtx); err != nil {
 				slog.Error("could not stop the helper's core at quit", "error", err)
 			}
 			releaseDone()
-			cancel()
 			if err := runner.Stop(); err != nil {
 				slog.Warn("mihomo did not exit cleanly", "error", err)
 			}
