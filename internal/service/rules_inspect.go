@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 
 	"hop/internal/model"
 )
@@ -67,15 +68,40 @@ func (s *RuleInspectService) UpdateProvider(ctx context.Context, kind string, na
 	}
 }
 
-// UpdateAllProviders refreshes every listed provider and returns all errors
-// joined.
+const providerUpdateWorkers = 6
+
+// UpdateAllProviders refreshes every listed provider concurrently (up to
+// providerUpdateWorkers at a time) and returns all errors joined.
 func (s *RuleInspectService) UpdateAllProviders(ctx context.Context, providers []model.ProviderSummary) error {
-	var errs []error
-	for _, p := range providers {
-		if err := s.UpdateProvider(ctx, p.Kind, p.Name); err != nil {
-			errs = append(errs, fmt.Errorf("%s %q: %w", p.Kind, p.Name, err))
-		}
+	if len(providers) == 0 {
+		return nil
 	}
+	var (
+		wg    sync.WaitGroup
+		mu    sync.Mutex
+		errs  []error
+		slots = make(chan struct{}, min(providerUpdateWorkers, len(providers)))
+	)
+	for _, p := range providers {
+		select {
+		case slots <- struct{}{}:
+		case <-ctx.Done():
+			wg.Wait()
+			return ctx.Err()
+		}
+		wg.Add(1)
+		prov := p
+		go func() {
+			defer wg.Done()
+			defer func() { <-slots }()
+			if err := s.UpdateProvider(ctx, prov.Kind, prov.Name); err != nil {
+				mu.Lock()
+				errs = append(errs, fmt.Errorf("%s %q: %w", prov.Kind, prov.Name, err))
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
 	return errors.Join(errs...)
 }
 

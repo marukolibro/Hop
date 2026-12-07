@@ -19,8 +19,9 @@ const (
 	configPerm     = 0o600
 	stopGrace      = 3 * time.Second
 
-	readyAttempts = 40
-	readyInterval = 250 * time.Millisecond
+	readyInitialInterval = 30 * time.Millisecond
+	readyMaxInterval     = 250 * time.Millisecond
+	readyTimeout         = 10 * time.Second
 )
 
 // Process is a running mihomo core owned by Hop.
@@ -131,22 +132,30 @@ func (p *Process) Wait() error {
 	return p.waitErr
 }
 
-// WaitReady polls the controller until it answers, retrying with a warning
-// for each failed attempt, and returns the last error when it never does.
+// WaitReady polls the controller with short progressive backoff until it
+// answers, retrying with a warning for each failed attempt, and returns the
+// last error when it never does within readyTimeout.
 func WaitReady(ctx context.Context, client *Client) error {
+	deadline := time.Now().Add(readyTimeout)
+	interval := readyInitialInterval
 	var last error
-	for attempt := 1; attempt <= readyAttempts; attempt++ {
+	for attempt := 1; ; attempt++ {
 		_, err := client.Version(ctx)
 		if err == nil {
 			return nil
 		}
 		last = err
-		slog.Warn("mihomo controller not ready", "attempt", attempt, "max_attempts", readyAttempts, "error", err)
+		slog.Warn("mihomo controller not ready", "attempt", attempt, "error", err)
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return fmt.Errorf("mihomo controller not ready after %d attempts (%s): %w", attempt, readyTimeout, last)
+		}
+		wait := min(interval, remaining)
 		select {
 		case <-ctx.Done():
 			return fmt.Errorf("wait for mihomo controller: %w", ctx.Err())
-		case <-time.After(readyInterval):
+		case <-time.After(wait):
 		}
+		interval = min(interval*2, readyMaxInterval)
 	}
-	return fmt.Errorf("mihomo controller not ready after %d attempts: %w", readyAttempts, last)
 }

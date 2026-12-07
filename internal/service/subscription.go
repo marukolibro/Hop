@@ -795,9 +795,9 @@ func (s *SubscriptionService) ReloadRuntime(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := s.validate(ctx, config); err != nil {
-		return err
-	}
+	// The active subscription was already validated on import and ApplyConfig
+	// restores the previous config file if the core rejects the reload, so
+	// spawning a separate mihomo -t process is skipped for local setting edits.
 	if err := s.applier.ApplyConfig(ctx, config); err != nil {
 		return fmt.Errorf("the core did not accept the config: %w", err)
 	}
@@ -805,9 +805,9 @@ func (s *SubscriptionService) ReloadRuntime(ctx context.Context) error {
 }
 
 // ApplyCurrent rebuilds the config the core would start with now, a stored
-// subscription or the bootstrap profile when none is in use, checks it and
-// applies it. It is how a change of the proxy port reaches the core, which
-// holds a config even before any subscription is imported.
+// subscription or the bootstrap profile when none is in use, and applies it.
+// It is how a change of the proxy port or Fake-IP exceptions reaches the core,
+// which holds a config even before any subscription is imported.
 func (s *SubscriptionService) ApplyCurrent(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -817,9 +817,6 @@ func (s *SubscriptionService) ApplyCurrent(ctx context.Context) error {
 	}
 	config, err := s.startupConfigWith(settings)
 	if err != nil {
-		return err
-	}
-	if err := s.validate(ctx, config); err != nil {
 		return err
 	}
 	if err := s.applier.ApplyConfig(ctx, config); err != nil {

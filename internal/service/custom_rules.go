@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"sync"
 	"unicode"
 
 	"hop/internal/model"
@@ -128,11 +129,29 @@ func (s *CustomRulesService) closeAffectedConnections(ctx context.Context, previ
 		return
 	}
 	ids := MatchingRuleConnections(conns, affected)
-	for _, id := range ids {
-		if err := s.closer.CloseConnection(ctx, id); err != nil {
-			slog.Warn("could not close connection after rule change", "id", id, "error", err)
-		}
+	if len(ids) == 0 {
+		return
 	}
+	var (
+		wg    sync.WaitGroup
+		slots = make(chan struct{}, min(closeConnWorkers, len(ids)))
+	)
+	for _, id := range ids {
+		if ctx.Err() != nil {
+			break
+		}
+		slots <- struct{}{}
+		wg.Add(1)
+		connID := id
+		go func() {
+			defer wg.Done()
+			defer func() { <-slots }()
+			if err := s.closer.CloseConnection(ctx, connID); err != nil {
+				slog.Warn("could not close connection after rule change", "id", connID, "error", err)
+			}
+		}()
+	}
+	wg.Wait()
 }
 
 // changedCustomRules returns the enabled rules whose routing effect changed

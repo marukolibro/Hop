@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -383,17 +384,53 @@ func (s *TunService) moveToHelper(ctx context.Context, config []byte, rollbackCo
 	return nil
 }
 
-// prepareHelperCore gets the helper ready to start a core on config: the core
-// itself tests the config, and the helper's geodata is replaced with Hop's
-// current copy, which an app update may have replaced since.
+// prepareHelperCore gets the helper ready when moving the core into it for
+// the first time: the core itself tests the config, and the helper's geodata
+// is refreshed from Hop's current copy.
 func (s *TunService) prepareHelperCore(ctx context.Context, config []byte) error {
 	if err := s.validator.Validate(ctx, config); err != nil {
 		return fmt.Errorf("the core's config test rejected the config for the helper: %w", err)
 	}
+	return s.syncHelperGeodata(ctx, true)
+}
+
+const helperGeodataStampFile = ".helper-synced"
+
+// syncHelperGeodata copies Hop's geodata into the helper when force is true or
+// when the source files' size/mtime or helper protocol version changed since
+// the last sync, avoiding a 12 MB rewrite on every cold launch.
+func (s *TunService) syncHelperGeodata(ctx context.Context, force bool) error {
+	stamp, ok := geodataStamp(s.geodata)
+	if !force && ok {
+		if prev, err := os.ReadFile(filepath.Join(s.geodata, helperGeodataStampFile)); err == nil && string(prev) == stamp {
+			return nil
+		}
+	}
 	if err := s.helper.InstallGeodata(ctx, s.geodata); err != nil {
 		return fmt.Errorf("refresh the geodata in the helper: %w", err)
 	}
+	if ok {
+		if err := os.WriteFile(filepath.Join(s.geodata, helperGeodataStampFile), []byte(stamp), 0o600); err != nil {
+			slog.Warn("could not write helper geodata sync stamp", "error", err)
+		}
+	}
 	return nil
+}
+
+func geodataStamp(dir string) (string, bool) {
+	if dir == "" {
+		return "", false
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "helper=%s\n", helper.Version)
+	for _, name := range []string{"GeoSite.dat", "geoip.metadb"} {
+		info, err := os.Stat(filepath.Join(dir, name))
+		if err != nil || !info.Mode().IsRegular() {
+			return "", false
+		}
+		fmt.Fprintf(&b, "%s:%d:%d\n", name, info.Size(), info.ModTime().UnixNano())
+	}
+	return b.String(), true
 }
 
 // liveConfigs builds the TUN config and its plain counterpart, both on the
@@ -474,7 +511,10 @@ func (s *TunService) Startup(ctx context.Context, wanted bool) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("build the startup config (tun=%t): %w", tun, err)
 	}
-	if err := s.prepareHelperCore(ctx, config); err != nil {
+	// Stored profiles were validated on import and main falls back to Hop's own
+	// core if StartCore fails, so cold startup skips spawning a separate
+	// mihomo -t process and only refreshes geodata when changed.
+	if err := s.syncHelperGeodata(ctx, false); err != nil {
 		return false, err
 	}
 	// A core an earlier Hop ran itself would hold the ports.

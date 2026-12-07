@@ -213,11 +213,6 @@ func run() (err error) {
 	if err := lanService.Prepare(userSettings.AllowLAN, !userSettings.LANNoPassword); err != nil {
 		return err
 	}
-
-	startupConfig, err := profiles.StartupConfig()
-	if err != nil {
-		return err
-	}
 	// The core would download geodata through the network on first use,
 	// which is slow and can fail where GitHub cannot be reached; what ships
 	// with the app is seeded in first, and only when missing. Hop keeps its
@@ -357,6 +352,10 @@ func run() (err error) {
 	// core starts, so the first crash cannot go unreported.
 	runner.OnRestart(dashboard.ReportCoreRestart)
 	if !underHelper {
+		startupConfig, err := profiles.StartupConfig()
+		if err != nil {
+			return err
+		}
 		if err := startCore(ctx, runner, profiles, portService, mihomo.PortProbe{}, instance.MixedPort, startupConfig); err != nil {
 			return err
 		}
@@ -414,6 +413,7 @@ func run() (err error) {
 			TrafficLightPosition: &mygo.Point{X: trafficLightX, Y: trafficLightY},
 			Vibrancy:             windowVibrancy(),
 		})
+		dashboard.SetWindowVisible(!atLogin)
 		menuBar, err := handler.NewMenuBar(win, dashboard)
 		if err != nil {
 			readyErr = err

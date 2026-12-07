@@ -35,6 +35,9 @@ const (
 	// them all at once; Hop bounds it so a profile of hundreds of nodes does
 	// not open hundreds of connections together.
 	delayTestWorkers = 32
+	// closeConnWorkers bounds concurrent DELETE /connections/<id> calls when
+	// closing connections after a node or rule change.
+	closeConnWorkers = 16
 )
 
 // ProxyService exposes the proxy groups and live traffic of the core.
@@ -63,16 +66,29 @@ func NewProxyService(controller Controller) *ProxyService {
 // moves whenever the core's config or process may have changed: the rules
 // are read once in each, not again for the views a delay test refreshes.
 func (s *ProxyService) View(ctx context.Context, epoch int) (model.ProxyView, error) {
-	snapshot, err := s.controller.Snapshot(ctx)
-	if err != nil {
-		return model.ProxyView{}, err
+	var (
+		snapshot model.Snapshot
+		snapErr  error
+		mode     string
+		modeErr  error
+		wg       sync.WaitGroup
+	)
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		mode, modeErr = s.controller.Mode(ctx)
+	}()
+	snapshot, snapErr = s.controller.Snapshot(ctx)
+	wg.Wait()
+	if snapErr != nil {
+		return model.ProxyView{}, snapErr
 	}
-	mode, err := s.controller.Mode(ctx)
-	if err != nil {
-		return model.ProxyView{}, err
+	if modeErr != nil {
+		return model.ProxyView{}, modeErr
 	}
 	catchAll := ""
 	if mode == model.ModeRule {
+		var err error
 		catchAll, err = s.catchAllIn(ctx, epoch)
 		if err != nil {
 			return model.ProxyView{}, err
@@ -296,18 +312,41 @@ func (s *ProxyService) Reset(ctx context.Context, group string) error {
 }
 
 // closeLeftBehind closes the connections group still sends elsewhere than
-// proxy, the node it uses now.
+// proxy, the node it uses now, using a bounded worker pool so many open
+// connections do not stall a node switch.
 func (s *ProxyService) closeLeftBehind(ctx context.Context, group string, proxy string) error {
 	conns, err := s.controller.Connections(ctx)
 	if err != nil {
 		return fmt.Errorf("list the connections to move to the group's node (group=%q proxy=%q): %w", group, proxy, err)
 	}
-	var errs []error
-	for _, id := range LeftBehind(conns, group, proxy) {
-		if err := s.controller.CloseConnection(ctx, id); err != nil {
-			errs = append(errs, fmt.Errorf("close a connection left on the old proxy (group=%q id=%q): %w", group, id, err))
-		}
+	ids := LeftBehind(conns, group, proxy)
+	if len(ids) == 0 {
+		return nil
 	}
+	var (
+		wg    sync.WaitGroup
+		mu    sync.Mutex
+		errs  []error
+		slots = make(chan struct{}, min(closeConnWorkers, len(ids)))
+	)
+	for _, id := range ids {
+		if ctx.Err() != nil {
+			break
+		}
+		slots <- struct{}{}
+		wg.Add(1)
+		connID := id
+		go func() {
+			defer wg.Done()
+			defer func() { <-slots }()
+			if err := s.controller.CloseConnection(ctx, connID); err != nil {
+				mu.Lock()
+				errs = append(errs, fmt.Errorf("close a connection left on the old proxy (group=%q id=%q): %w", group, connID, err))
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
 	return errors.Join(errs...)
 }
 
