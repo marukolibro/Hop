@@ -16,6 +16,7 @@ import (
 // offline domain/IP match diagnostic input, and list filter.
 type rulesInspectState struct {
 	rules       []model.ActiveRule
+	rulesGen    uint64
 	providers   []model.ProviderSummary
 	loaded      bool
 	loading     bool
@@ -24,6 +25,13 @@ type rulesInspectState struct {
 	diagnose    string
 	filter      string
 	list        ui.ListState
+	// Cached offline diagnostic result so periodic redraws do not re-scan all
+	// rules or recompile DOMAIN-REGEX patterns on every frame.
+	diagValid     bool
+	diagQuery     string
+	diagRulesGen  uint64
+	diagGroupsKey string
+	diagResult    model.RuleDiagnostic
 }
 
 func (d *Dashboard) ensureRuleInspectLoaded() {
@@ -65,6 +73,8 @@ func (d *Dashboard) loadRuleInspect(ctx context.Context, win Updater) {
 			return
 		}
 		d.ruleInspect.rules = rules
+		d.ruleInspect.rulesGen++
+		d.ruleInspect.diagValid = false
 		if provErr == nil {
 			d.ruleInspect.providers = providers
 		}
@@ -131,10 +141,11 @@ func (d *Dashboard) rulesView(c *ui.Context, t *ui.Theme, contentW float32) {
 		if len(st.providers) > 0 {
 			d.ruleProvidersCard(c, t)
 		}
+		var visible []model.ActiveRule
 		ui.Row(c.Key("rulesToolbar")).Wrap().Gap(gapSmall).GapY(gapSmall).AlignItems(ui.Center).Children(func() {
 			ui.TextInput(c.Key("rulesSearch"), &st.filter).
 				Placeholder(locales.RulesFilterPlaceholder()).Width(min(260, max(160, contentW*0.34)))
-			visible := filterActiveRules(st.rules, st.filter)
+			visible = filterActiveRules(st.rules, st.filter)
 			captionText(c, t, locales.RulesCount(len(visible))).FontFeatures("tnum").NoWrap()
 			ui.Box(c).Grow(1)
 			button(c, buttonSpec{
@@ -145,7 +156,6 @@ func (d *Dashboard) rulesView(c *ui.Context, t *ui.Theme, contentW float32) {
 				disabled: d.controlsLocked(),
 			}, d.refreshRuleInspect)
 		})
-		visible := filterActiveRules(st.rules, st.filter)
 		if len(visible) == 0 {
 			emptyState(c, t, locales.RulesInspectEmpty(), locales.RulesInspectEmptyHint())
 			return
@@ -176,7 +186,7 @@ func (d *Dashboard) ruleDiagnoseCard(c *ui.Context, t *ui.Theme) {
 			if strings.TrimSpace(st.diagnose) == "" {
 				return
 			}
-			diag := service.DiagnoseRule(st.diagnose, st.rules, d.view.Groups)
+			diag := d.diagnoseRuleCached()
 			horizontalHairline(c, t)
 			if !diag.Matched {
 				mutedText(c, t, locales.RulesNoMatch())
@@ -283,6 +293,32 @@ func activeRuleRow(c *ui.Context, t *ui.Theme, rule model.ActiveRule, last bool)
 			horizontalHairline(c, t)
 		}
 	})
+}
+
+func (d *Dashboard) diagnoseRuleCached() model.RuleDiagnostic {
+	st := &d.ruleInspect
+	groupsKey := groupSelectionKey(d.view.Groups)
+	if st.diagValid && st.diagQuery == st.diagnose && st.diagRulesGen == st.rulesGen && st.diagGroupsKey == groupsKey {
+		return st.diagResult
+	}
+	res := service.DiagnoseRule(st.diagnose, st.rules, d.view.Groups)
+	st.diagValid = true
+	st.diagQuery = st.diagnose
+	st.diagRulesGen = st.rulesGen
+	st.diagGroupsKey = groupsKey
+	st.diagResult = res
+	return res
+}
+
+func groupSelectionKey(groups []model.GroupView) string {
+	var b strings.Builder
+	for _, g := range groups {
+		b.WriteString(g.Name)
+		b.WriteByte('=')
+		b.WriteString(g.Selected)
+		b.WriteByte('\x00')
+	}
+	return b.String()
 }
 
 func filterActiveRules(rules []model.ActiveRule, filter string) []model.ActiveRule {

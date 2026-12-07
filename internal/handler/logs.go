@@ -30,26 +30,27 @@ type logFilter struct {
 // logsView shows the core's log as it arrives, following the newest line until
 // the user scrolls away from it.
 func (d *Dashboard) logsView(c *ui.Context, t *ui.Theme, contentW float32) {
-	labels := make([]string, len(logFilters()))
-	for i, f := range logFilters() {
+	filters := logFilters()
+	labels := make([]string, len(filters))
+	for i, f := range filters {
 		labels[i] = f.label
 	}
 	ui.Column(c.Key("log")).Grow(1).Basis(0).MinHeight(0).Gap(gapMedium).Children(func() {
+		var visible []model.LogEntry
 		ui.Row(c.Key("logToolbar")).Wrap().Gap(gapSmall).GapY(gapSmall).AlignItems(ui.Center).Children(func() {
 			slidingSwitch(c, locales.LogsLevel(), &d.logs.level, labels, pageSwitchStyle(t, 50), func(int) {})
 			ui.TextInput(c.Key("logSearch"), &d.logs.filter).
 				Placeholder(locales.LogsFilter()).Width(min(220, max(140, contentW*0.26)))
-			visibleCount := len(filterLogs(d.logs.entries, logFilters()[d.logs.level].levels, d.logs.filter))
-			captionText(c, t, locales.LogsLines(visibleCount)).FontFeatures("tnum").NoWrap()
+			visible = filterLogs(d.logs.entries, filters[d.logs.level].levels, d.logs.filter)
+			captionText(c, t, locales.LogsLines(len(visible))).FontFeatures("tnum").NoWrap()
 			ui.Box(c).Grow(1)
 			button(c, buttonSpec{label: locales.LogsOpenFolder(), style: mainSoftButton(t)}, d.openLogFolder)
 			button(c, buttonSpec{
 				label:    locales.LogsClear(),
 				style:    mainSoftButton(t),
 				disabled: len(d.logs.entries) == 0,
-			}, func() { d.logs.entries = nil })
+			}, d.clearLogs)
 		})
-		visible := filterLogs(d.logs.entries, logFilters()[d.logs.level].levels, d.logs.filter)
 		if len(visible) == 0 {
 			emptyState(c, t, locales.LogsEmpty(), locales.LogsEmptyHint())
 			return

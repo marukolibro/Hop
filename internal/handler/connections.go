@@ -106,6 +106,7 @@ func (d *Dashboard) connectionsView(c *ui.Context, t *ui.Theme, contentW float32
 	conns := d.activeConnectionsData()
 	columns, order := connectionLayout(contentW < 700)
 	ui.Column(c.Key("connections")).Grow(1).Basis(0).MinHeight(0).Gap(gapMedium).Children(func() {
+		var visible []model.Connection
 		ui.Row(c.Key("connToolbar")).Wrap().Gap(gapSmall).GapY(gapSmall).AlignItems(ui.Center).Children(func() {
 			ui.TextInput(c.Key("connSearch"), &d.connections.filter).
 				Placeholder(locales.ConnectionsFilter()).Width(205)
@@ -114,18 +115,19 @@ func (d *Dashboard) connectionsView(c *ui.Context, t *ui.Theme, contentW float32
 			d.connPauseButton(c, t)
 			ui.Box(c).Grow(1)
 			// The text input takes its edit as its constructor returns, inside
-			// this build, so visible rows are computed after it.
-			visibleNow := d.visibleConnections()
+			// this build, so visible rows are computed once right after it and
+			// reused by the table below.
+			visible = d.visibleConnections()
 			if d.hasConnectionFilter() {
-				ids := make([]string, len(visibleNow))
-				for i, conn := range visibleNow {
+				ids := make([]string, len(visible))
+				for i, conn := range visible {
 					ids[i] = conn.ID
 				}
 				button(c, buttonSpec{
-					label:    locales.ConnectionsCloseFiltered(len(visibleNow)),
+					label:    locales.ConnectionsCloseFiltered(len(visible)),
 					icon:     iconClose,
 					style:    mainDangerButton(t),
-					disabled: len(visibleNow) == 0,
+					disabled: len(visible) == 0,
 				}, func() {
 					d.dropPausedConnections(ids...)
 					if d.closeConnections != nil {
@@ -148,7 +150,6 @@ func (d *Dashboard) connectionsView(c *ui.Context, t *ui.Theme, contentW float32
 				})
 			}
 		})
-		visible := d.visibleConnections()
 		d.connections.list.Key = func(row int) any { return visible[row].ID }
 		switch {
 		case len(conns.Active) == 0:
@@ -268,9 +269,10 @@ func connectionLayout(narrow bool) ([]ui.TableColumn, []int) {
 	if narrow {
 		order = []int{colHost, colRoute, colDownload, colUpload, colAddRule, colClose}
 	}
+	all := connectionColumns()
 	columns := make([]ui.TableColumn, len(order))
 	for i, col := range order {
-		columns[i] = connectionColumns()[col]
+		columns[i] = all[col]
 	}
 	return columns, order
 }
@@ -302,7 +304,7 @@ func (d *Dashboard) connectionCell(c *ui.Context, t *ui.Theme, conn model.Connec
 		}
 		ui.Row(c).Gap(gapTight).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Width(homeShelfDotSize).Height(homeShelfDotSize).Radius(homeShelfDotSize / 2).Background(dot)
-			ui.Text(c, routeLabel(conn.Chain)).FontSize(fontSecondary).MaxLines(1).Shrink(1)
+			ui.Text(c, d.cachedRouteLabel(conn.Chain)).FontSize(fontSecondary).MaxLines(1).Shrink(1)
 		})
 	case colDownload:
 		amount(c, conn.Download, t.Text)
@@ -326,8 +328,9 @@ func amount(c *ui.Context, bytes int64, ink ui.Color) {
 	ui.Text(c, r.value+" "+r.unit).FontSize(fontSecondary).TextColor(ink).FontFeatures("tnum").NoWrap()
 }
 
-// routeLabel names the node a connection leaves by, the way the node grid does,
-// or "Direct" when it skips the proxies.
+const routeLabelCacheMax = 512
+
+// routeLabel formats the exit node label for chain without caching.
 func routeLabel(chain []string) string {
 	if len(chain) == 0 {
 		return ""
@@ -341,6 +344,31 @@ func routeLabel(chain []string) string {
 		return exit
 	}
 	return nodeDisplay(node)
+}
+
+// cachedRouteLabel returns the formatted exit node label for chain, caching
+// ParseNode results by raw exit name so connection tables do not re-parse on
+// every frame. DIRECT is resolved dynamically so locale changes take effect
+// immediately.
+func (d *Dashboard) cachedRouteLabel(chain []string) string {
+	if len(chain) == 0 {
+		return ""
+	}
+	exit := chain[len(chain)-1]
+	if exit == "DIRECT" {
+		return locales.RouteDirect()
+	}
+	if label, ok := d.routeLabelCache[exit]; ok {
+		return label
+	}
+	label := routeLabel(chain)
+	if d.routeLabelCache == nil {
+		d.routeLabelCache = make(map[string]string, 32)
+	} else if len(d.routeLabelCache) >= routeLabelCacheMax {
+		clear(d.routeLabelCache)
+	}
+	d.routeLabelCache[exit] = label
+	return label
 }
 
 // visibleConnections are the connections the filter, route pills, and sort
@@ -379,9 +407,8 @@ func sortConnections(conns []model.Connection, order int) {
 				return 1
 			}
 		case connSortHost:
-			ah, bh := strings.ToLower(a.Host), strings.ToLower(b.Host)
-			if ah != bh {
-				return strings.Compare(ah, bh)
+			if cmp := compareHostFold(a.Host, b.Host); cmp != 0 {
+				return cmp
 			}
 		}
 		if !a.Start.Equal(b.Start) {
@@ -392,6 +419,37 @@ func sortConnections(conns []model.Connection, order int) {
 		}
 		return strings.Compare(a.ID, b.ID)
 	})
+}
+
+// compareHostFold compares two hostnames case-insensitively without
+// allocations for ASCII strings, falling back to strings.ToLower for non-ASCII.
+func compareHostFold(a, b string) int {
+	n := min(len(a), len(b))
+	for i := range n {
+		ca, cb := a[i], b[i]
+		if ca >= 0x80 || cb >= 0x80 {
+			return strings.Compare(strings.ToLower(a), strings.ToLower(b))
+		}
+		if ca >= 'A' && ca <= 'Z' {
+			ca += 'a' - 'A'
+		}
+		if cb >= 'A' && cb <= 'Z' {
+			cb += 'a' - 'A'
+		}
+		if ca != cb {
+			if ca < cb {
+				return -1
+			}
+			return 1
+		}
+	}
+	if len(a) < len(b) {
+		return -1
+	}
+	if len(a) > len(b) {
+		return 1
+	}
+	return 0
 }
 
 // filterConnections keeps the connections whose host, rule, route, or process
