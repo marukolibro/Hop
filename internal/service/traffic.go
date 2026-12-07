@@ -62,15 +62,21 @@ type TrafficService struct {
 
 	// flushMu serializes writes: the quit path and the ticker can flush at
 	// the same time, and a store writes through one temporary file.
-	flushMu   sync.Mutex
-	mu        sync.Mutex
-	buckets   map[trafficKey]model.TrafficDay
-	dirty     bool
-	gen       uint64
-	seen      bool
-	prevUp    int64
-	prevDown  int64
-	prevConns map[string]trafficConn
+	flushMu       sync.Mutex
+	mu            sync.Mutex
+	buckets       map[trafficKey]model.TrafficDay
+	dirty         bool
+	gen           uint64
+	summaryGen    uint64
+	summaryValid  bool
+	summaryAtGen  uint64
+	summaryAtDate string
+	summaryCache  model.TrafficView
+	seen          bool
+	prevUp        int64
+	prevDown      int64
+	prevConns     map[string]trafficConn
+	prevConnsNext map[string]trafficConn
 	// In-memory session breakdowns, never persisted to disk.
 	sessionApps  map[string]model.TrafficSplit
 	sessionNodes map[string]model.TrafficSplit
@@ -86,11 +92,12 @@ func NewTrafficService(store TrafficStore) (*TrafficService, error) {
 	}
 	kept := pruneTraffic(loaded, time.Now())
 	s := &TrafficService{
-		store:        store,
-		buckets:      make(map[trafficKey]model.TrafficDay, len(kept)),
-		prevConns:    make(map[string]trafficConn),
-		sessionApps:  make(map[string]model.TrafficSplit),
-		sessionNodes: make(map[string]model.TrafficSplit),
+		store:         store,
+		buckets:       make(map[trafficKey]model.TrafficDay, len(kept)),
+		prevConns:     make(map[string]trafficConn),
+		prevConnsNext: make(map[string]trafficConn),
+		sessionApps:   make(map[string]model.TrafficSplit),
+		sessionNodes:  make(map[string]model.TrafficSplit),
 	}
 	for _, day := range kept {
 		s.buckets[trafficKey{date: day.Date, sourceID: day.SourceID}] = day
@@ -98,6 +105,7 @@ func NewTrafficService(store TrafficStore) (*TrafficService, error) {
 	if len(kept) != len(loaded) {
 		s.dirty = true
 		s.gen++
+		s.summaryGen++
 	}
 	return s, nil
 }
@@ -144,21 +152,30 @@ func (s *TrafficService) Start(ctx context.Context) {
 }
 
 // Record accounts one connection-table sample to source under now's local
-// day. It must be called on the UI thread, once per sample.
+// day. It is safe to call from a background goroutine.
 func (s *TrafficService) Record(conns model.Connections, source model.TrafficSource, now time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if source.ID == "" {
 		source.ID = TrafficBootstrapID
 	}
-	split := model.TrafficSplit{}
+	next := s.prevConnsNext
+	if next == nil {
+		next = make(map[string]trafficConn, len(conns.Active))
+	} else {
+		clear(next)
+	}
 	if s.seen {
 		upDelta, upReset := trafficDelta(conns.UploadTotal, s.prevUp)
 		downDelta, downReset := trafficDelta(conns.DownloadTotal, s.prevDown)
 		// A total going down means a new core started, counted from zero.
 		fromZero := upReset || downReset
-		proxyUp, proxyDown, directUp, directDown := estimateTraffic(conns.Active, s.prevConns, fromZero)
-		recordSessionTraffic(conns.Active, s.prevConns, fromZero, s.sessionApps, s.sessionNodes)
+		proxyUp, proxyDown, directUp, directDown, sessionChanged := scanConnectionDeltas(
+			conns.Active, s.prevConns, next, fromZero, s.sessionApps, s.sessionNodes,
+		)
+		if sessionChanged {
+			s.summaryGen++
+		}
 		today := now.Format(trafficDateLayout)
 		if proxyUp+directUp == 0 {
 			// No connection says who carried it: keep today's ratio.
@@ -173,23 +190,36 @@ func (s *TrafficService) Record(conns model.Connections, source model.TrafficSou
 		} else {
 			proxyDown, directDown = splitByRatio(downDelta, proxyDown, directDown)
 		}
-		split = model.TrafficSplit{ProxyUp: proxyUp, ProxyDown: proxyDown, DirectUp: directUp, DirectDown: directDown}
+		split := model.TrafficSplit{ProxyUp: proxyUp, ProxyDown: proxyDown, DirectUp: directUp, DirectDown: directDown}
 		if trafficTotal(split) > 0 {
 			s.addLocked(today, source, split)
 		}
+	} else {
+		for _, conn := range conns.Active {
+			next[conn.ID] = trafficConn{up: conn.Upload, down: conn.Download}
+		}
 	}
 	s.prevUp, s.prevDown = conns.UploadTotal, conns.DownloadTotal
-	s.prevConns = trafficConns(conns.Active)
+	s.prevConns, s.prevConnsNext = next, s.prevConns
 	s.seen = true
 }
 
-// Summary returns what the statistics page shows as of now.
+// Summary returns what the statistics page shows as of now, reusing the cached
+// summary when neither the counters nor the local calendar day changed.
 func (s *TrafficService) Summary(now time.Time) model.TrafficView {
+	today := now.Format(trafficDateLayout)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.summaryValid && s.summaryAtGen == s.summaryGen && s.summaryAtDate == today {
+		return s.summaryCache
+	}
 	view := summarizeTraffic(s.snapshotLocked(), now)
 	view.SessionApps = rankSessionEntries(s.sessionApps, false, trafficSessionRankLimit)
 	view.SessionNodes = rankSessionEntries(s.sessionNodes, true, trafficSessionRankLimit)
+	s.summaryCache = view
+	s.summaryAtGen = s.summaryGen
+	s.summaryAtDate = today
+	s.summaryValid = true
 	return view
 }
 
@@ -244,6 +274,7 @@ func (s *TrafficService) addLocked(date string, source model.TrafficSource, spli
 	s.buckets[key] = bucket
 	s.dirty = true
 	s.gen++
+	s.summaryGen++
 }
 
 // splitForDateLocked sums every source's traffic on date.
@@ -281,13 +312,19 @@ func trafficDelta(next, previous int64) (delta int64, reset bool) {
 	return next - previous, false
 }
 
-// estimateTraffic sums the byte deltas of the connection table since prev,
-// split by the exit each connection leaves by. fromZero counts every
-// connection's bytes, for the first sample after a core restarted. A
-// connection that closed since prev is not in the table: its last bytes are
-// missing here, and the caller spreads the global total over what is left.
-func estimateTraffic(conns []model.Connection, prev map[string]trafficConn, fromZero bool) (proxyUp, proxyDown, directUp, directDown int64) {
+// scanConnectionDeltas sums per-route byte deltas, accumulates per-app and
+// per-exit-node session totals, and populates next with the current connection
+// counters in a single pass.
+func scanConnectionDeltas(
+	conns []model.Connection,
+	prev map[string]trafficConn,
+	next map[string]trafficConn,
+	fromZero bool,
+	apps map[string]model.TrafficSplit,
+	nodes map[string]model.TrafficSplit,
+) (proxyUp, proxyDown, directUp, directDown int64, sessionChanged bool) {
 	for _, conn := range conns {
+		next[conn.ID] = trafficConn{up: conn.Upload, down: conn.Download}
 		kind := trafficKindOf(conn.Chain)
 		if kind == trafficDropped {
 			continue
@@ -305,16 +342,37 @@ func estimateTraffic(conns []model.Connection, prev map[string]trafficConn, from
 				}
 			}
 		}
-		switch kind {
-		case trafficDirect:
+		if up == 0 && down == 0 {
+			continue
+		}
+		var delta model.TrafficSplit
+		exit := ""
+		if len(conn.Chain) > 0 {
+			exit = conn.Chain[len(conn.Chain)-1]
+		}
+		if kind == trafficDirect {
 			directUp += up
 			directDown += down
-		default:
+			delta.DirectUp, delta.DirectDown = up, down
+			exit = "DIRECT"
+		} else {
 			proxyUp += up
 			proxyDown += down
+			delta.ProxyUp, delta.ProxyDown = up, down
+		}
+		if apps != nil && nodes != nil {
+			appSplit := apps[conn.Process]
+			addTrafficSplit(&appSplit, delta)
+			apps[conn.Process] = appSplit
+			if exit != "" {
+				nodeSplit := nodes[exit]
+				addTrafficSplit(&nodeSplit, delta)
+				nodes[exit] = nodeSplit
+			}
+			sessionChanged = true
 		}
 	}
-	return proxyUp, proxyDown, directUp, directDown
+	return proxyUp, proxyDown, directUp, directDown, sessionChanged
 }
 
 // trafficKind is how a connection leaves the core.
@@ -340,15 +398,6 @@ func trafficKindOf(chain []string) trafficKind {
 	default:
 		return trafficProxy
 	}
-}
-
-// trafficConns snapshots the table's byte counts by connection.
-func trafficConns(conns []model.Connection) map[string]trafficConn {
-	out := make(map[string]trafficConn, len(conns))
-	for _, conn := range conns {
-		out[conn.ID] = trafficConn{up: conn.Upload, down: conn.Download}
-	}
-	return out
 }
 
 // splitByRatio spreads total over proxy and direct in the ratio of their
@@ -451,55 +500,6 @@ func proxyTotal(split model.TrafficSplit) int64 {
 
 func directTotal(split model.TrafficSplit) int64 {
 	return split.DirectUp + split.DirectDown
-}
-
-// recordSessionTraffic accumulates per-process and per-exit-node byte deltas
-// strictly in memory for the current run.
-func recordSessionTraffic(conns []model.Connection, prev map[string]trafficConn, fromZero bool, apps, nodes map[string]model.TrafficSplit) {
-	if apps == nil || nodes == nil {
-		return
-	}
-	for _, conn := range conns {
-		kind := trafficKindOf(conn.Chain)
-		if kind == trafficDropped {
-			continue
-		}
-		up, down := conn.Upload, conn.Download
-		if !fromZero {
-			if last, found := prev[conn.ID]; found {
-				up = conn.Upload - last.up
-				if up < 0 {
-					up = conn.Upload
-				}
-				down = conn.Download - last.down
-				if down < 0 {
-					down = conn.Download
-				}
-			}
-		}
-		if up == 0 && down == 0 {
-			continue
-		}
-		var delta model.TrafficSplit
-		exit := ""
-		if len(conn.Chain) > 0 {
-			exit = conn.Chain[len(conn.Chain)-1]
-		}
-		if kind == trafficDirect {
-			delta.DirectUp, delta.DirectDown = up, down
-			exit = "DIRECT"
-		} else {
-			delta.ProxyUp, delta.ProxyDown = up, down
-		}
-		appSplit := apps[conn.Process]
-		addTrafficSplit(&appSplit, delta)
-		apps[conn.Process] = appSplit
-		if exit != "" {
-			nodeSplit := nodes[exit]
-			addTrafficSplit(&nodeSplit, delta)
-			nodes[exit] = nodeSplit
-		}
-	}
 }
 
 // rankSessionEntries sorts accumulated in-memory buckets from highest total

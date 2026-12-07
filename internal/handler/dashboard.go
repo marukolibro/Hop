@@ -6,6 +6,8 @@ import (
 	"context"
 	"slices"
 	"strconv"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -16,7 +18,9 @@ import (
 )
 
 const (
-	logLimit = 1000
+	logLimit         = 1000
+	logFlushInterval = 200 * time.Millisecond
+	closeConnWorkers = 16
 
 	// headerHeight is the header's row, which is also the window's title
 	// bar; main centres the traffic lights on it.
@@ -473,9 +477,25 @@ type Dashboard struct {
 	// checked again on a timer only while it is.
 	foreground bool
 	logs       logsState
-	// stats is what the statistics page shows, refreshed with every
-	// connection sample.
+	// stats is what the statistics page shows, refreshed lazily when the main
+	// window paints after new traffic arrives.
 	stats model.TrafficView
+	// routeLabelCache caches parsed exit node display labels for connection
+	// rows so visible tables do not re-run ParseNode every frame.
+	routeLabelCache map[string]string
+	// Cross-goroutine snapshots read by background watchers without touching
+	// UI-thread-owned fields.
+	winVisible       atomic.Bool
+	panelOpen        atomic.Bool
+	coreFailed       atomic.Bool
+	uiPage           atomic.Int32
+	uiActivity       atomic.Int32
+	statsDirty       atomic.Bool
+	activeTrafficSrc atomic.Pointer[model.TrafficSource]
+	pendingConns     atomic.Pointer[model.Connections]
+	pendingMem       atomic.Pointer[model.Memory]
+	logBufMu         sync.Mutex
+	logBuf           []model.LogEntry
 	// coreRestarts carries what the runner's supervision did after the core
 	// left on its own; it is a channel because it is fed from the
 	// supervisor's goroutine, unlike everything else here.
@@ -537,8 +557,83 @@ func NewDashboard(services Services, proxyHost string, settings model.Settings, 
 		d.appUpdate.disabledReason = services.AppUpdate.DisabledReason()
 	}
 	d.logs.list.FollowEnd = true
+	d.winVisible.Store(true)
+	d.syncTrafficSource()
 	d.stats = services.Traffic.Summary(time.Now())
 	return d
+}
+
+// SetWindowVisible records whether the main window is currently shown, so
+// background watchers skip redundant redraws while Hop sits hidden in the menu
+// bar.
+func (d *Dashboard) SetWindowVisible(visible bool) {
+	d.winVisible.Store(visible)
+}
+
+func (d *Dashboard) setPanelOpen(open bool) {
+	d.panelOpen.Store(open)
+}
+
+func (d *Dashboard) logsViewActive() bool {
+	return d.winVisible.Load() && d.uiPage.Load() == pageActivity && d.uiActivity.Load() == activityLog
+}
+
+func (d *Dashboard) syncTrafficSource() {
+	src := d.trafficSource()
+	d.activeTrafficSrc.Store(&src)
+}
+
+func (d *Dashboard) currentTrafficSource() model.TrafficSource {
+	if src := d.activeTrafficSrc.Load(); src != nil {
+		return *src
+	}
+	return model.TrafficSource{ID: service.TrafficBootstrapID}
+}
+
+func (d *Dashboard) bufferLog(entry model.LogEntry) {
+	d.logBufMu.Lock()
+	if len(d.logBuf) < logLimit {
+		d.logBuf = append(d.logBuf, entry)
+	} else {
+		copy(d.logBuf, d.logBuf[1:])
+		d.logBuf[len(d.logBuf)-1] = entry
+	}
+	d.logBufMu.Unlock()
+}
+
+func (d *Dashboard) drainPendingLogs() {
+	d.logBufMu.Lock()
+	if len(d.logBuf) == 0 {
+		d.logBufMu.Unlock()
+		return
+	}
+	batch := d.logBuf
+	d.logBuf = nil
+	d.logBufMu.Unlock()
+	d.logs.entries = service.AppendLogs(d.logs.entries, batch, logLimit)
+}
+
+func (d *Dashboard) clearLogs() {
+	d.logBufMu.Lock()
+	clear(d.logBuf)
+	d.logBuf = d.logBuf[:0]
+	d.logBufMu.Unlock()
+	clear(d.logs.entries)
+	d.logs.entries = d.logs.entries[:0]
+}
+
+// syncPendingBackground applies the latest background connection, memory, and
+// traffic summary snapshots on the UI thread.
+func (d *Dashboard) syncPendingBackground() {
+	if conns := d.pendingConns.Swap(nil); conns != nil {
+		d.connections.data = *conns
+	}
+	if mem := d.pendingMem.Swap(nil); mem != nil {
+		d.memory, d.memoryKnown = *mem, true
+	}
+	if d.services.Traffic != nil && d.statsDirty.Swap(false) {
+		d.stats = d.services.Traffic.Summary(time.Now())
+	}
 }
 
 // OnHop makes fn hear every run of the logo, on the UI thread. Call it before
@@ -778,6 +873,7 @@ func (d *Dashboard) loadView(ctx context.Context, win Updater, gen int) {
 // applyView shows a view the core answered with: the core is reachable.
 func (d *Dashboard) applyView(view model.ProxyView) {
 	d.status = statusConnected
+	d.coreFailed.Store(false)
 	d.view = view
 	d.modeIndex = modeIndexOf(view.Mode)
 	d.activeGroup = keepActiveGroup(view, d.activeGroup)
@@ -920,12 +1016,23 @@ func (d *Dashboard) recordTrafficSample(sample model.Traffic) {
 }
 
 func (d *Dashboard) watchMemory(ctx context.Context, win Updater) {
+	var (
+		last    model.Memory
+		hasLast bool
+	)
 	keepStreaming(ctx, actionWatchMemory, func(ctx context.Context, delivered func()) error {
 		return d.services.Monitor.WatchMemory(ctx, func(m model.Memory) {
 			delivered()
-			win.Update(func() {
-				d.memory, d.memoryKnown = m, true
-			})
+			sample := m
+			d.pendingMem.Store(&sample)
+			if !d.winVisible.Load() || d.uiPage.Load() != pageSettings {
+				return
+			}
+			if hasLast && last == sample {
+				return
+			}
+			last, hasLast = sample, true
+			win.Update(d.syncPendingBackground)
 		})
 	}, streamRetryDelay, func(err error) {
 		win.Update(func() { d.fail(actionWatchMemory, err) })
@@ -936,10 +1043,13 @@ func (d *Dashboard) watchConnections(ctx context.Context, win Updater) {
 	keepStreaming(ctx, actionWatchConnections, func(ctx context.Context, delivered func()) error {
 		return d.services.Monitor.WatchConnections(ctx, func(conns model.Connections) {
 			delivered()
-			win.Update(func() {
-				d.connections.data = conns
-				d.recordTraffic(conns, time.Now())
-			})
+			d.services.Traffic.Record(conns, d.currentTrafficSource(), time.Now())
+			d.statsDirty.Store(true)
+			snap := conns
+			d.pendingConns.Store(&snap)
+			if d.winVisible.Load() {
+				win.Update(d.syncPendingBackground)
+			}
 		})
 	}, streamRetryDelay, func(err error) {
 		win.Update(func() { d.fail(actionWatchConnections, err) })
@@ -947,10 +1057,39 @@ func (d *Dashboard) watchConnections(ctx context.Context, win Updater) {
 }
 
 func (d *Dashboard) watchLogs(ctx context.Context, win Updater) {
+	notify := make(chan struct{}, 1)
+	go func() {
+		timer := time.NewTimer(logFlushInterval)
+		timer.Stop()
+		defer timer.Stop()
+		armed := false
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-notify:
+				if !armed {
+					timer.Reset(logFlushInterval)
+					armed = true
+				}
+			case <-timer.C:
+				armed = false
+				if d.logsViewActive() {
+					win.Update(d.drainPendingLogs)
+				}
+			}
+		}
+	}()
 	keepStreaming(ctx, actionWatchLogs, func(ctx context.Context, delivered func()) error {
 		return d.services.Monitor.WatchLogs(ctx, model.LogInfo, func(entry model.LogEntry) {
 			delivered()
-			win.Update(func() { d.logs.entries = service.AppendLog(d.logs.entries, entry, logLimit) })
+			d.bufferLog(entry)
+			if d.logsViewActive() {
+				select {
+				case notify <- struct{}{}:
+				default:
+				}
+			}
 		})
 	}, streamRetryDelay, func(err error) {
 		win.Update(func() { d.fail(actionWatchLogs, err) })
@@ -992,12 +1131,35 @@ func (d *Dashboard) runClose(ctx context.Context, win Updater, id string) {
 }
 
 func (d *Dashboard) runCloseMany(ctx context.Context, win Updater, ids []string) {
-	var firstErr error
-	for _, id := range ids {
-		if err := d.services.Monitor.CloseConnection(ctx, id); err != nil && firstErr == nil {
-			firstErr = err
-		}
+	if len(ids) == 0 {
+		return
 	}
+	var (
+		wg       sync.WaitGroup
+		mu       sync.Mutex
+		firstErr error
+		slots    = make(chan struct{}, min(closeConnWorkers, len(ids)))
+	)
+	for _, id := range ids {
+		if ctx.Err() != nil {
+			break
+		}
+		slots <- struct{}{}
+		wg.Add(1)
+		connID := id
+		go func() {
+			defer wg.Done()
+			defer func() { <-slots }()
+			if err := d.services.Monitor.CloseConnection(ctx, connID); err != nil {
+				mu.Lock()
+				if firstErr == nil {
+					firstErr = err
+				}
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
 	if firstErr != nil {
 		win.Update(func() { d.fail(actionCloseConnection, firstErr) })
 	}
@@ -1072,6 +1234,9 @@ var (
 
 // View builds one frame of the main window.
 func (d *Dashboard) View(c *ui.Context) {
+	d.uiPage.Store(int32(d.page))
+	d.uiActivity.Store(int32(d.activity))
+	d.syncPendingBackground()
 	if d.pendingToast != "" {
 		c.Toast(d.pendingToast)
 		d.pendingToast = ""

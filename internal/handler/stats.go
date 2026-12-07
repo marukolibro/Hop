@@ -2,7 +2,6 @@ package handler
 
 import (
 	"fmt"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -62,13 +61,6 @@ func (d *Dashboard) statsPage(c *ui.Context, t *ui.Theme) {
 			})
 		})
 	})
-}
-
-// recordTraffic accounts one sample to the subscription in use and refreshes
-// the statistics page. It runs on the UI thread.
-func (d *Dashboard) recordTraffic(conns model.Connections, now time.Time) {
-	d.services.Traffic.Record(conns, d.trafficSource(), now)
-	d.stats = d.services.Traffic.Summary(now)
 }
 
 // trafficSource is the subscription the core runs now, or Hop's bootstrap

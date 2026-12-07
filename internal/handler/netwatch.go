@@ -3,29 +3,44 @@ package handler
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"time"
 
 	"hop/internal/model"
 )
 
-// netStateEvery is how often the system proxy and the TUN routes are read
-// again: other apps change both behind Hop's back, as Clash Verge does when it
-// starts, quits or toggles its own TUN.
-const netStateEvery = 3 * time.Second
+const (
+	// netStateActiveEvery is how often the system proxy and TUN routes are
+	// polled while the window or menu bar flyout is visible, or while
+	// attempting to reconnect to an unreachable core.
+	netStateActiveEvery = 3 * time.Second
+	// netStateHiddenEvery relaxes polling while Hop sits hidden in the menu
+	// bar with a healthy core, reducing background scutil/netstat spawns.
+	// OS network-change notifications still trigger immediate recovery.
+	netStateHiddenEvery = 12 * time.Second
+)
 
 // watchNetState keeps the system proxy and TUN pills on what the system holds
-// now, and on the same beat asks again for a core Hop could not reach. A read that fails is logged, not shown: the next one tries again, and
-// the actions themselves report their own failures. A pill whose change is
-// running keeps its state until the change reports. Goroutine ownership:
+// now, and on the same beat asks again for a core Hop could not reach. A read
+// that fails is logged, not shown: the next one tries again, and the actions
+// themselves report their own failures. A pill whose change is running keeps
+// its state until the change reports. UI updates are dispatched only when a
+// value actually changed or a reconnect check is due. Goroutine ownership:
 // started by Start, it ends when ctx is cancelled.
 func (d *Dashboard) watchNetState(ctx context.Context, win Updater) {
-	ticker := time.NewTicker(netStateEvery)
-	defer ticker.Stop()
+	var (
+		hasProxy, hasTun, hasLAN bool
+		lastProxy                model.SystemProxyStatus
+		lastTun                  model.TunStatus
+		lastLAN                  model.LANStatus
+	)
+	timer := time.NewTimer(d.netStateInterval())
+	defer timer.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-timer.C:
 		}
 		proxy, proxyErr := d.services.SystemProxy.Status(ctx)
 		tun, tunErr := d.services.Tun.Status(ctx)
@@ -35,19 +50,52 @@ func (d *Dashboard) watchNetState(ctx context.Context, win Updater) {
 		if tunErr != nil {
 			slog.Warn("could not read the TUN state", "error", tunErr)
 		}
-		var lanStatus model.LANStatus
-		var lanErr error
-		if d.services.LAN != nil {
+		var (
+			readLAN   bool
+			lanStatus model.LANStatus
+			lanErr    error
+		)
+		if d.services.LAN != nil && d.winVisible.Load() && d.uiPage.Load() == pageSettings {
+			readLAN = true
 			lanStatus, lanErr = d.services.LAN.Status()
 		}
-		win.Update(func() {
-			d.applyNetState(proxy, proxyErr, tun, tunErr)
-			if d.services.LAN != nil && !d.lan.busy {
-				d.applyLANStatus(lanStatus, lanErr)
-			}
-			d.considerReconnect(ctx, win)
-		})
+
+		proxyChanged := proxyErr == nil && (!hasProxy || proxy != lastProxy)
+		tunChanged := tunErr == nil && (!hasTun || tun != lastTun)
+		lanChanged := readLAN && lanErr == nil && (!hasLAN || !lanStatusEqual(lanStatus, lastLAN))
+		if proxyErr == nil {
+			lastProxy, hasProxy = proxy, true
+		}
+		if tunErr == nil {
+			lastTun, hasTun = tun, true
+		}
+		if readLAN && lanErr == nil {
+			lastLAN, hasLAN = lanStatus, true
+		}
+
+		needReconnect := d.coreFailed.Load()
+		if proxyChanged || tunChanged || lanChanged || needReconnect || (readLAN && lanErr != nil) {
+			win.Update(func() {
+				d.applyNetState(proxy, proxyErr, tun, tunErr)
+				if readLAN && !d.lan.busy {
+					d.applyLANStatus(lanStatus, lanErr)
+				}
+				d.considerReconnect(ctx, win)
+			})
+		}
+		timer.Reset(d.netStateInterval())
 	}
+}
+
+func (d *Dashboard) netStateInterval() time.Duration {
+	if d.winVisible.Load() || d.panelOpen.Load() || d.coreFailed.Load() {
+		return netStateActiveEvery
+	}
+	return netStateHiddenEvery
+}
+
+func lanStatusEqual(a, b model.LANStatus) bool {
+	return a.Enabled == b.Enabled && a.Account == b.Account && slices.Equal(a.Addresses, b.Addresses)
 }
 
 // applyNetState shows what one read found, leaving any pill whose change is

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"math"
 	"runtime"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -56,6 +57,7 @@ type MenuBar struct {
 	panelHeight int
 	closedAt    time.Time
 	quitting    bool
+	winVisible  atomic.Bool
 	// shown tracks what the menu bar icon currently displays; shownSet is
 	// false before the first draw.
 	shown    trayShownKey
@@ -96,6 +98,7 @@ func NewMenuBar(win *mygo.Window, d *Dashboard) (*MenuBar, error) {
 		arcsMask:     arcsMask,
 		speedPainter: newTraySpeedPainter(),
 	}
+	m.winVisible.Store(d.winVisible.Load())
 	// Sync once immediately using tray.Dark() so dark menu bars start with the
 	// right palette and tooltip.
 	m.drawRest()
@@ -124,10 +127,16 @@ func NewMenuBar(win *mygo.Window, d *Dashboard) (*MenuBar, error) {
 		}
 	})
 	// The services are checked as the window opens and while it is in front.
-	win.OnShow(func() { m.Update(func() { d.setForeground(true, true) }) })
+	win.OnShow(func() {
+		m.setWindowVisible(true)
+		m.Update(func() { d.setForeground(true, true) })
+	})
 	win.OnFocus(func() { m.Update(func() { d.setForeground(true, false) }) })
 	win.OnBlur(func() { m.Update(func() { d.setForeground(false, false) }) })
-	win.OnHide(func() { m.Update(func() { d.setForeground(false, false) }) })
+	win.OnHide(func() {
+		m.setWindowVisible(false)
+		m.Update(func() { d.setForeground(false, false) })
+	})
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { m.quitting = true })
 	mygo.App.OnActivate(func(hasVisibleWindows bool) {
 		if !hasVisibleWindows {
@@ -176,10 +185,32 @@ func (m *MenuBar) HandleOpenURL(raw string) {
 	})
 }
 
-// Update runs fn on the main thread and redraws the window and, when it is
-// open, the panel: both show the dashboard. It also keeps the menu bar icon in
-// step with proxy, TUN, core, and appearance changes.
+// setWindowVisible mirrors main-window visibility onto both MenuBar and
+// Dashboard so background streams skip main-window redraws while hidden.
+func (m *MenuBar) setWindowVisible(visible bool) {
+	m.winVisible.Store(visible)
+	m.d.SetWindowVisible(visible)
+}
+
+// Update runs fn on the main thread and redraws the window when visible and,
+// when it is open, the panel: both show the dashboard. It also keeps the menu
+// bar icon in step with proxy, TUN, core, and appearance changes. While the
+// main window is hidden in the menu bar, it runs fn via RunOnMain instead of
+// scheduling a hidden-window redraw.
 func (m *MenuBar) Update(fn func()) {
+	if !m.winVisible.Load() {
+		mygo.RunOnMain(func() {
+			fn()
+			m.syncTray()
+			if m.panel != nil {
+				m.panel.Invalidate()
+			}
+			if m.winVisible.Load() {
+				m.win.Invalidate()
+			}
+		})
+		return
+	}
 	m.win.Update(func() {
 		fn()
 		m.syncTray()
@@ -203,14 +234,17 @@ func (m *MenuBar) showWindow() {
 	if m.panel != nil {
 		m.panel.Close()
 	}
+	m.setWindowVisible(true)
 	mygo.App.SetActivationPolicy(mygo.ActivationPolicyRegular)
 	m.win.Show()
+	m.win.Invalidate()
 	m.win.Focus()
 }
 
 // hideWindow puts the window away; Hop keeps running in the menu bar only,
 // without a Dock icon, until the window is shown again.
 func (m *MenuBar) hideWindow() {
+	m.setWindowVisible(false)
 	m.win.Hide()
 	mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
 }
@@ -245,9 +279,11 @@ func (m *MenuBar) togglePanel() {
 			m.d.flyoutView(c, m.showWindow, mygo.App.Quit, m.fitPanel)
 		}),
 	})
+	m.d.setPanelOpen(true)
 	m.panel.OnClosed(func() {
 		m.panel = nil
 		m.closedAt = time.Now()
+		m.d.setPanelOpen(false)
 	})
 	m.d.testQuickRoutes()
 }

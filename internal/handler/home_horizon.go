@@ -1124,8 +1124,9 @@ func (d *Dashboard) shelfLiveConnections(c *ui.Context, t *ui.Theme) {
 		limit = 8
 	}
 	limit = min(len(conns), limit)
+	top := newestConnections(conns, limit)
 	ui.Column(c.Key("shelfLiveList")).Gap(2).Children(func() {
-		for _, conn := range conns[:limit] {
+		for _, conn := range top {
 			row := ui.Row(c.Key("live-"+conn.ID)).Padding(6, 4).Gap(gapSmall).
 				Radius(radiusControl).AlignItems(ui.Center).Cursor(ui.CursorPointer)
 			fill := ui.Transparent
@@ -1146,10 +1147,34 @@ func (d *Dashboard) shelfLiveConnections(c *ui.Context, t *ui.Theme) {
 				total := formatBytes(conn.Download + conn.Upload)
 				captionText(c, t, total.value+" "+total.unit).FontFeatures("tnum").NoWrap()
 				captionText(c, t, "·").NoWrap()
-				captionText(c, t, routeLabel(conn.Chain)).MaxLines(1).MaxWidth(96)
+				captionText(c, t, d.cachedRouteLabel(conn.Chain)).MaxLines(1).MaxWidth(96)
 			})
 		}
 	})
+}
+
+// newestConnections selects up to limit connections with the most recent Start
+// time in O(len(conns) * limit) without cloning or sorting the whole table.
+func newestConnections(conns []model.Connection, limit int) []model.Connection {
+	if limit <= 0 || len(conns) == 0 {
+		return nil
+	}
+	top := make([]model.Connection, 0, min(limit, len(conns)))
+	for _, conn := range conns {
+		pos := len(top)
+		for pos > 0 && conn.Start.After(top[pos-1].Start) {
+			pos--
+		}
+		if pos >= limit {
+			continue
+		}
+		if len(top) < limit {
+			top = append(top, model.Connection{})
+		}
+		copy(top[pos+1:], top[pos:])
+		top[pos] = conn
+	}
+	return top
 }
 
 // shelfRightFooter sits quietly beneath the services/live list with today's

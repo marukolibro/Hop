@@ -64,6 +64,7 @@ func (d *Dashboard) fail(a action, err error) {
 func (d *Dashboard) failConnection(a action, err error) {
 	d.fail(a, err)
 	d.status = statusFailed
+	d.coreFailed.Store(true)
 }
 
 // failureReasonText says why an action failed, or nothing when its error

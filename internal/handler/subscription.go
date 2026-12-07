@@ -139,6 +139,7 @@ func (d *Dashboard) loadSubscriptions(ctx context.Context, win Updater) {
 		}
 		d.subscription.view = view
 		d.subscription.activeChoice = view.ActiveID
+		d.syncTrafficSource()
 	})
 }
 

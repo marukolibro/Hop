@@ -39,6 +39,7 @@ func (d *Dashboard) activityPage(c *ui.Context, t *ui.Theme) {
 			})
 			switch d.activity {
 			case activityLog:
+				d.drainPendingLogs()
 				d.logsSummaryStrip(c, t)
 				d.logsView(c, t, contentW)
 			case activityRules:

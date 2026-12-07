@@ -33,12 +33,11 @@ func NewMonitorService(core MonitorCore, self ProcessMemory) *MonitorService {
 	return &MonitorService{core: core, self: self}
 }
 
-// WatchConnections calls handle with the connection table, newest first,
-// until ctx is done or the stream fails.
+// WatchConnections calls handle with each connection table snapshot until ctx
+// is done or the stream fails. Ordering is deferred to views that render rows,
+// avoiding an O(N log N) clone and sort every second while hidden or idle.
 func (s *MonitorService) WatchConnections(ctx context.Context, handle func(model.Connections)) error {
-	return s.core.StreamConnections(ctx, func(conns model.Connections) {
-		handle(NewestFirst(conns))
-	})
+	return s.core.StreamConnections(ctx, handle)
 }
 
 // CloseConnection closes one connection.
@@ -67,13 +66,44 @@ func NewestFirst(conns model.Connections) model.Connections {
 	return conns
 }
 
-// AppendLog returns entries with entry appended, keeping at most limit
-// lines. The input is not modified.
-func AppendLog(entries []model.LogEntry, entry model.LogEntry, limit int) []model.LogEntry {
-	start := max(0, len(entries)+1-limit)
-	out := make([]model.LogEntry, 0, len(entries)+1-start)
-	out = append(out, entries[start:]...)
-	return append(out, entry)
+// AppendLogs appends batch to entries in place when capacity allows, keeping
+// at most the newest limit lines. The backing array of entries may be reused.
+func AppendLogs(entries []model.LogEntry, batch []model.LogEntry, limit int) []model.LogEntry {
+	if limit <= 0 {
+		return nil
+	}
+	if len(batch) == 0 {
+		if len(entries) > limit {
+			n := copy(entries, entries[len(entries)-limit:])
+			clear(entries[n:])
+			return entries[:n]
+		}
+		return entries
+	}
+	if len(batch) >= limit {
+		tail := batch[len(batch)-limit:]
+		if cap(entries) < limit {
+			out := make([]model.LogEntry, limit)
+			copy(out, tail)
+			return out
+		}
+		entries = entries[:limit]
+		copy(entries, tail)
+		return entries
+	}
+	total := len(entries) + len(batch)
+	if total <= limit {
+		return append(entries, batch...)
+	}
+	drop := total - limit
+	if cap(entries) >= limit {
+		kept := copy(entries, entries[drop:])
+		entries = entries[:kept]
+		return append(entries, batch...)
+	}
+	out := make([]model.LogEntry, 0, limit)
+	out = append(out, entries[drop:]...)
+	return append(out, batch...)
 }
 
 // WatchMemory calls handle with the memory of Hop and of its core whenever
