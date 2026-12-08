@@ -213,6 +213,16 @@ func TestPrivilegedAndOtherClientConfinement(t *testing.T) {
 			if val == "sudo" || val == "/usr/bin/sudo" {
 				t.Errorf("%s: app code must never invoke sudo", src.fset.Position(lit.Pos()))
 			}
+			for _, killer := range []string{"pkill", "/usr/bin/pkill", "killall", "/usr/bin/killall", "taskkill", "taskkill.exe"} {
+				if lower == killer {
+					t.Errorf("%s: never kill processes by name (%q); use mihomo.ReapStale on Hop's own pid file", src.fset.Position(lit.Pos()), val)
+				}
+			}
+			for _, clip := range []string{"pbcopy", "/usr/bin/pbcopy", "pbpaste", "/usr/bin/pbpaste", "xclip", "xsel", "wl-copy"} {
+				if lower == clip {
+					t.Errorf("%s: never shell out to clipboard binary %q; use MyGo's c.WriteClipboard", src.fset.Position(lit.Pos()), val)
+				}
+			}
 			if (val == "networksetup" || val == "/usr/sbin/networksetup") &&
 				!strings.HasPrefix(src.rel, "internal/repository/netservice/") &&
 				!strings.HasPrefix(src.rel, "internal/repository/sysdns/") {
