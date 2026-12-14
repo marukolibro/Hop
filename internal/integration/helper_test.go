@@ -211,7 +211,9 @@ func TestHelperServesItsCore(t *testing.T) {
 	if err := releases.DownloadArchive(ctx, release, archive, func(int64, int64) {}); err != nil {
 		t.Fatalf("download release %s: %v", tag, err)
 	}
-	if err := client.InstallCore(ctx, model.CoreArchive{Tag: tag, Path: archive}, ""); err != nil {
+	err = client.InstallCore(ctx, model.CoreArchive{Tag: tag, Path: archive}, "")
+	skipWhenRateLimited(t, err)
+	if err != nil {
 		t.Fatalf("install the release archive into the helper: %v", err)
 	}
 	info, err := os.Stat(core)

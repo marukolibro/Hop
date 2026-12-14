@@ -73,6 +73,31 @@ fetch_pinned() {
 	mv "$work/$name" "$out"
 }
 
+# unpack_zip extracts archive into outdir: prefer unzip when present, then fall
+# back to 7z or PowerShell Expand-Archive for Windows runners without unzip.
+unpack_zip() {
+	archive=$1
+	outdir=$2
+	mkdir -p "$outdir"
+	if command -v unzip >/dev/null 2>&1; then
+		unzip -o -q "$archive" -d "$outdir"
+	elif command -v 7z >/dev/null 2>&1; then
+		7z x -y -o"$outdir" "$archive" >/dev/null
+	elif command -v powershell.exe >/dev/null 2>&1; then
+		src=$archive
+		dst=$outdir
+		if command -v cygpath >/dev/null 2>&1; then
+			src=$(cygpath -w "$archive")
+			dst=$(cygpath -w "$outdir")
+		fi
+		ARCHIVE_WIN=$src OUTDIR_WIN=$dst powershell.exe -NoProfile -NonInteractive -Command \
+			'Expand-Archive -LiteralPath $env:ARCHIVE_WIN -DestinationPath $env:OUTDIR_WIN -Force'
+	else
+		echo "no zip extractor found (tried unzip, 7z, powershell.exe)" >&2
+		exit 1
+	fi
+}
+
 dest="$root/resources/$platform/bin"
 mkdir -p "$dest"
 fetch_pinned \
@@ -85,7 +110,9 @@ case "$asset" in
 	chmod 755 "$dest/$binary"
 	;;
 *.zip)
-	unzip -o -q "$work/core-archive" -d "$work/unpacked"
+	# PowerShell Expand-Archive requires a .zip suffix on the archive path.
+	mv "$work/core-archive" "$work/core-archive.zip"
+	unpack_zip "$work/core-archive.zip" "$work/unpacked"
 	# The archive holds one executable, named after the asset.
 	found=$(find "$work/unpacked" -type f -name '*.exe' | head -n 1)
 	if [ -z "$found" ]; then
