@@ -47,6 +47,20 @@ func TestParseGSettingsProxy(t *testing.T) {
 			port: "0",
 			want: model.SystemProxyState{},
 		},
+		{
+			name: "manual leftover host with port 0",
+			mode: "'manual'",
+			http: "'proxy.example'",
+			port: "0",
+			want: model.SystemProxyState{},
+		},
+		{
+			name: "manual unparsable port",
+			mode: "'manual'",
+			http: "'proxy.example'",
+			port: "nope",
+			want: model.SystemProxyState{},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -55,6 +69,33 @@ func TestParseGSettingsProxy(t *testing.T) {
 				t.Fatalf("parseGSettingsProxy() = %+v, want %+v", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestGnomeProxyWritesClearsHTTPAuthentication(t *testing.T) {
+	t.Parallel()
+	writes := gnomeProxyWrites("127.0.0.1", 17890, []string{"localhost"})
+	foundAuth := false
+	foundMode := false
+	for _, write := range writes {
+		if write[0] == gnomeHTTPSchema && write[1] == "use-authentication" {
+			foundAuth = true
+			if write[2] != "false" {
+				t.Fatalf("use-authentication = %q, want false", write[2])
+			}
+		}
+		if write[0] == gnomeProxySchema && write[1] == "mode" {
+			foundMode = true
+			if write[2] != "manual" {
+				t.Fatalf("mode = %q, want manual", write[2])
+			}
+		}
+	}
+	if !foundAuth {
+		t.Fatal("Set must turn off leftover HTTP proxy authentication")
+	}
+	if !foundMode {
+		t.Fatal("Set must switch GNOME proxy mode to manual")
 	}
 }
 

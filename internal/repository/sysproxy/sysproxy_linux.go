@@ -63,17 +63,7 @@ func (c *Controller) Set(ctx context.Context, host string, port int, bypass []st
 	if err := gnomeProxyAvailable(ctx); err != nil {
 		return err
 	}
-	portText := strconv.Itoa(port)
-	settings := [][3]string{
-		{gnomeHTTPSchema, "host", host},
-		{gnomeHTTPSchema, "port", portText},
-		{gnomeHTTPSSchema, "host", host},
-		{gnomeHTTPSSchema, "port", portText},
-		{gnomeSOCKSSchema, "host", host},
-		{gnomeSOCKSSchema, "port", portText},
-		{gnomeProxySchema, "ignore-hosts", formatGSettingsList(bypass)},
-		{gnomeProxySchema, "mode", "manual"},
-	}
+	settings := gnomeProxyWrites(host, port, bypass)
 	for _, setting := range settings {
 		if err := gsettingsSet(ctx, setting[0], setting[1], setting[2]); err != nil {
 			return err
@@ -129,13 +119,32 @@ func parseGSettingsProxy(mode, httpHost, httpPort, httpsHost, httpsPort, socksHo
 	return state
 }
 
+// gnomeEndpoint reports a protocol as set only when GNOME would use it:
+// a non-empty host and a non-zero port. The HTTP "enabled" key is unused.
 func gnomeEndpoint(host, portText string) model.ProxyEndpoint {
 	host = unquoteGSettings(host)
-	port, _ := strconv.Atoi(strings.TrimSpace(portText))
-	if host == "" {
+	port, err := strconv.Atoi(strings.TrimSpace(portText))
+	if host == "" || err != nil || port <= 0 {
 		return model.ProxyEndpoint{}
 	}
 	return model.ProxyEndpoint{Enabled: true, Host: host, Port: port}
+}
+
+// gnomeProxyWrites is the GSettings sequence Set applies. HTTP authentication
+// is turned off so a previous proxy's credentials are not sent to Hop.
+func gnomeProxyWrites(host string, port int, bypass []string) [][3]string {
+	portText := strconv.Itoa(port)
+	return [][3]string{
+		{gnomeHTTPSchema, "host", host},
+		{gnomeHTTPSchema, "port", portText},
+		{gnomeHTTPSchema, "use-authentication", "false"},
+		{gnomeHTTPSSchema, "host", host},
+		{gnomeHTTPSSchema, "port", portText},
+		{gnomeSOCKSSchema, "host", host},
+		{gnomeSOCKSSchema, "port", portText},
+		{gnomeProxySchema, "ignore-hosts", formatGSettingsList(bypass)},
+		{gnomeProxySchema, "mode", "manual"},
+	}
 }
 
 func unquoteGSettings(value string) string {
