@@ -24,16 +24,15 @@ usage:
   scripts/run-dev.sh --clean
 
 options:
-  --build       Build a standalone macOS bundle under build/dev/darwin-<arch>/Hop.app
-                and run it in the foreground with HOP_INSTANCE=dev (does not overwrite
-                build/darwin-<arch>/Hop.app). Without --build, runs `go tool mygo dev`.
+  --build       Build a standalone app under build/dev and run it in the foreground
+                with HOP_INSTANCE=dev. Without --build, runs `go tool mygo dev`.
   --clone-data  Copy subscriptions, rules, bypass/fake-ip lists, traffic history,
                 geodata, and a sanitized settings.json (systemProxy, tun, and
                 globalShortcuts forced false; mixed-port and secrets excluded) from
                 the release data dir into the target dev data dir.
   --fresh       Run against a temporary 0700 directory via HOP_APP_DIR and delete it
                 when the dev instance exits.
-  --clean       Remove ~/Library/Application Support/hop-dev and exit.
+  --clean       Remove the development data dir and exit.
   -h, --help    Show this help message.
 EOF
 }
@@ -61,13 +60,26 @@ while [ "$#" -gt 0 ]; do
 	shift
 done
 
-[ "$(uname -s)" = "Darwin" ] || die "this script supports macOS only"
+case "$(uname -s)" in
+Darwin) os="darwin" ;;
+Linux) os="linux" ;;
+*) die "this script supports macOS and Linux" ;;
+esac
+
+if [ "$os" = "darwin" ]; then
+	release_dir="$HOME/Library/Application Support/hop"
+	default_dev_dir="$HOME/Library/Application Support/hop-dev"
+else
+	config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
+	release_dir="$config_home/hop"
+	default_dev_dir="$config_home/hop-dev"
+fi
 
 if [ "$do_clean" -eq 1 ]; then
 	if [ "$do_build" -eq 1 ] || [ "$do_clone" -eq 1 ] || [ "$do_fresh" -eq 1 ]; then
 		die "--clean cannot be combined with other flags"
 	fi
-	dev_dir="$HOME/Library/Application Support/hop-dev"
+	dev_dir="$default_dev_dir"
 	if [ -d "$dev_dir" ]; then
 		rm -rf "$dev_dir"
 		echo "Removed $dev_dir"
@@ -78,13 +90,10 @@ if [ "$do_clean" -eq 1 ]; then
 fi
 
 case "$(uname -m)" in
-arm64) arch="arm64" ;;
+arm64 | aarch64) arch="arm64" ;;
 x86_64) arch="amd64" ;;
-*) die "unsupported macOS architecture: $(uname -m)" ;;
+*) die "unsupported architecture: $(uname -m)" ;;
 esac
-
-release_dir="$HOME/Library/Application Support/hop"
-default_dev_dir="$HOME/Library/Application Support/hop-dev"
 
 icon_backup=""
 fresh_dir=""
@@ -192,29 +201,36 @@ if [ "$do_clone" -eq 1 ]; then
 	clone_release_data
 fi
 
-if [ ! -f "resources/darwin-$arch/bin/mihomo" ]; then
-	scripts/fetch-mihomo.sh "darwin-$arch"
+if [ ! -f "resources/$os-$arch/bin/mihomo" ]; then
+	scripts/fetch-mihomo.sh "$os-$arch"
 fi
 
 export HOP_INSTANCE="dev"
 echo "Starting Hop (Dev): appDir=$target_dir ports=17892/19092/17855 helper=disabled"
 
 if [ "$do_build" -eq 1 ]; then
-	if [ ! -f "resources/darwin-$arch/bin/hop-helper" ]; then
-		scripts/build-helper.sh "darwin-$arch"
+	if [ "$os" = "darwin" ]; then
+		if [ ! -f "resources/darwin-$arch/bin/hop-helper" ]; then
+			scripts/build-helper.sh "darwin-$arch"
+		fi
+		icon_backup=$(mktemp "${TMPDIR:-/tmp}/hop-icon.XXXXXX")
+		cp resources/icon.png "$icon_backup"
+		cp packaging/icon-macos.png resources/icon.png
+
+		go tool mygo build -platform "darwin/$arch" -o build/dev -skip-dmg
+		# Restore master icon immediately so the working tree stays clean while running.
+		restore_icon
+
+		app="$root/build/dev/darwin-$arch/Hop.app"
+		bin="$app/Contents/MacOS/Hop"
+		[ -x "$bin" ] || die "built executable not found: $bin"
+		"$bin"
+	else
+		go tool mygo build -platform "linux/$arch" -o build/dev
+		bin="$root/build/dev/linux-$arch/hop"
+		[ -x "$bin" ] || die "built executable not found: $bin"
+		"$bin"
 	fi
-	icon_backup=$(mktemp "${TMPDIR:-/tmp}/hop-icon.XXXXXX")
-	cp resources/icon.png "$icon_backup"
-	cp packaging/icon-macos.png resources/icon.png
-
-	go tool mygo build -platform "darwin/$arch" -o build/dev -skip-dmg
-	# Restore master icon immediately so the working tree stays clean while running.
-	restore_icon
-
-	app="$root/build/dev/darwin-$arch/Hop.app"
-	bin="$app/Contents/MacOS/Hop"
-	[ -x "$bin" ] || die "built executable not found: $bin"
-	"$bin"
 else
 	go tool mygo dev
 fi

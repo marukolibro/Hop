@@ -5,7 +5,7 @@
 <h1 align="center">Hop</h1>
 
 <p align="center">
-  轻量、安静的 macOS / Windows 原生代理客户端，基于 <a href="https://github.com/MetaCubeX/mihomo">mihomo</a> 内核与 <a href="https://github.com/egoist/mygo">MyGo</a> 原生绘制，无 webview。
+  轻量、安静的 macOS / Windows / Linux 原生代理客户端，基于 <a href="https://github.com/MetaCubeX/mihomo">mihomo</a> 内核与 <a href="https://github.com/egoist/mygo">MyGo</a> 原生绘制，无 webview。
 </p>
 
 <p align="center">
@@ -17,7 +17,7 @@
   <a href="https://github.com/marukolibro/Hop/actions/workflows/ci.yml"><img src="https://github.com/marukolibro/Hop/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/marukolibro/Hop" alt="License: GPL-3.0"></a>
   <a href="go.mod"><img src="https://img.shields.io/github/go-mod/go-version/marukolibro/Hop?logo=go&logoColor=white" alt="Go version"></a>
-  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey" alt="平台: macOS 与 Windows">
+  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey" alt="平台: macOS、Windows 与 Linux">
   <a href="https://github.com/MetaCubeX/mihomo"><img src="https://img.shields.io/badge/core-mihomo-6f42c1" alt="Core: mihomo"></a>
   <a href="https://github.com/egoist/mygo"><img src="https://img.shields.io/badge/UI-MyGo-ff69b4" alt="UI: MyGo"></a>
   <a href="https://awesomemygo.dev/apps/hop"><img src="https://awesomemygo.dev/badge.svg" alt="Listed on Awesome MyGo"></a>
@@ -41,7 +41,7 @@
 
 ---
 
-Hop 是一个专注日常使用体验的 [mihomo](https://github.com/MetaCubeX/mihomo)（Clash.Meta）桌面客户端。整个界面用 Go 和 [MyGo](https://github.com/egoist/mygo) 原生渲染，不打包浏览器内核，启动快、占用低，macOS 与 Windows 共享同一套实现。Hop 本身不提供任何节点服务，你需要自带订阅或配置。
+Hop 是一个专注日常使用体验的 [mihomo](https://github.com/MetaCubeX/mihomo)（Clash.Meta）桌面客户端。整个界面用 Go 和 [MyGo](https://github.com/egoist/mygo) 原生渲染，不打包浏览器内核，启动快、占用低，macOS、Windows 与 Linux 共享同一套实现。Hop 本身不提供任何节点服务，你需要自带订阅或配置。
 
 > 界面内置**简体中文**与 **English**，默认跟随系统语言，可在 **设置 → 语言** 中即时切换。
 
@@ -51,8 +51,9 @@ Hop 是一个专注日常使用体验的 [mihomo](https://github.com/MetaCubeX/m
 | --- | --- | --- |
 | **macOS** | Apple Silicon / Intel（通用应用） | 终端执行下方脚本 |
 | **Windows** | Windows 10 / 11 x64（毛玻璃需 Win11 22H2+） | PowerShell 脚本，或从 [Releases](https://github.com/marukolibro/Hop/releases/latest) 下载安装包 |
+| **Linux** | x64 / ARM64，GTK 3 与 Ayatana AppIndicator；系统代理目前走 GNOME GSettings | 本地构建；正式安装包尚未发布 |
 
-> 暂不支持 Linux。
+> Linux 可本地运行开发版。系统代理在非 GNOME 桌面、TUN 增强模式，以及 GitHub Releases 上的 Linux 安装包仍未提供。
 
 ### macOS
 
@@ -255,7 +256,7 @@ Hop（MyGo 原生界面）── REST / WebSocket ──▶ mihomo 内核（127.
 | 混合代理（HTTP + SOCKS5） | `127.0.0.1:17890` | `127.0.0.1:17892` |
 | 内核控制接口 | `127.0.0.1:19090` | `127.0.0.1:19092` |
 | 内核 DNS（按需启用） | `127.0.0.1:17853` | `127.0.0.1:17855` |
-| 数据目录（权限 `0600`） | macOS: `~/Library/Application Support/hop/`<br>Windows: `%AppData%\hop` | `hop-dev`（与正式版隔离，不连接增强组件） |
+| 数据目录（权限 `0600`） | macOS: `~/Library/Application Support/hop/`<br>Windows: `%AppData%\hop`<br>Linux: `~/.config/hop/` | `hop-dev`（与正式版隔离，不连接增强组件） |
 
 ### 本地运行与测试
 
@@ -271,6 +272,8 @@ TMPDIR=/tmp HOP_MIHOMO_BINARY="$PWD/resources/darwin-arm64/bin/mihomo" go test .
 ```
 
 Windows 下请在 Git Bash 中将参数替换为 `windows-amd64`，并将 `HOP_MIHOMO_BINARY` 指向 `mihomo.exe`。跨平台打包可执行 `go tool mygo build -platform windows/amd64`。
+
+Linux 下将拉取参数换成 `linux-amd64` 或 `linux-arm64`（不必构建 TUN 增强组件），再执行 `go tool mygo dev` 或 `go tool mygo build -platform linux/amd64`。
 
 ### 目录结构
 

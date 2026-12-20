@@ -118,8 +118,8 @@ type assetResponse struct {
 }
 
 // assetName is the release asset that holds the core for this platform. The
-// Intel Mac and Windows builds are the ones for CPUs without AVX2, as
-// scripts/fetch-mihomo.sh ships.
+// Intel Mac, Windows and Linux amd64 builds are the ones for CPUs without
+// AVX2, as scripts/fetch-mihomo.sh ships.
 func assetName(goos string, goarch string, tag string) (string, error) {
 	switch goos + "/" + goarch {
 	case "darwin/arm64":
@@ -128,6 +128,10 @@ func assetName(goos string, goarch string, tag string) (string, error) {
 		return "mihomo-darwin-amd64-compatible-" + tag + ".gz", nil
 	case "windows/amd64":
 		return "mihomo-windows-amd64-compatible-" + tag + ".zip", nil
+	case "linux/amd64":
+		return "mihomo-linux-amd64-compatible-" + tag + ".gz", nil
+	case "linux/arm64":
+		return "mihomo-linux-arm64-" + tag + ".gz", nil
 	}
 	return "", fmt.Errorf("no mihomo build is offered for %s/%s", goos, goarch)
 }

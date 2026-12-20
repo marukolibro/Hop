@@ -14,5 +14,11 @@
   "i18n": {
     "dir": "locales",
     "source": "en"
+  },
+  "linux": {
+    "webview": false,
+    "comment": "Native mihomo desktop client",
+    "categories": ["Network"],
+    "depends": ["libayatana-appindicator3-1"]
   }
 }

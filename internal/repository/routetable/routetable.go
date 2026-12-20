@@ -1,6 +1,6 @@
 // Package routetable reads the system's IPv4 routing table, so Hop can tell
 // whose TUN holds the default routes without touching the table itself. The
-// parser and the derivations are plain functions, shared by both platforms
+// parser and the derivations are plain functions, shared by the platforms
 // and tested anywhere; only the read is platform-specific.
 package routetable
 

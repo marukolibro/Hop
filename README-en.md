@@ -5,7 +5,7 @@
 <h1 align="center">Hop</h1>
 
 <p align="center">
-  A quiet, native macOS and Windows proxy client for <a href="https://github.com/MetaCubeX/mihomo">mihomo</a>, built in Go with <a href="https://github.com/egoist/mygo">MyGo</a> — no webview.
+  A quiet, native macOS, Windows, and Linux proxy client for <a href="https://github.com/MetaCubeX/mihomo">mihomo</a>, built in Go with <a href="https://github.com/egoist/mygo">MyGo</a> — no webview.
 </p>
 
 <p align="center">
@@ -17,7 +17,7 @@
   <a href="https://github.com/marukolibro/Hop/actions/workflows/ci.yml"><img src="https://github.com/marukolibro/Hop/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/marukolibro/Hop" alt="License: GPL-3.0"></a>
   <a href="go.mod"><img src="https://img.shields.io/github/go-mod/go-version/marukolibro/Hop?logo=go&logoColor=white" alt="Go version"></a>
-  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey" alt="Platforms: macOS and Windows">
+  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey" alt="Platforms: macOS, Windows, and Linux">
   <a href="https://github.com/MetaCubeX/mihomo"><img src="https://img.shields.io/badge/core-mihomo-6f42c1" alt="Core: mihomo"></a>
   <a href="https://github.com/egoist/mygo"><img src="https://img.shields.io/badge/UI-MyGo-ff69b4" alt="UI: MyGo"></a>
   <a href="https://awesomemygo.dev/apps/hop"><img src="https://awesomemygo.dev/badge.svg" alt="Listed on Awesome MyGo"></a>
@@ -41,7 +41,7 @@
 
 ---
 
-Hop is a native desktop client for the [mihomo](https://github.com/MetaCubeX/mihomo) (Clash.Meta) core. Its UI is rendered natively in Go with [MyGo](https://github.com/egoist/mygo) without bundling a browser engine, running from a single codebase on macOS and Windows. Hop does not provide servers — bring your own subscription or node links.
+Hop is a native desktop client for the [mihomo](https://github.com/MetaCubeX/mihomo) (Clash.Meta) core. Its UI is rendered natively in Go with [MyGo](https://github.com/egoist/mygo) without bundling a browser engine, running from a single codebase on macOS, Windows, and Linux. Hop does not provide servers — bring your own subscription or node links.
 
 > Built-in **Simplified Chinese** and **English** UI. Follows your system language by default and switches instantly under **Settings → Language**.
 
@@ -51,8 +51,9 @@ Hop is a native desktop client for the [mihomo](https://github.com/MetaCubeX/mih
 | --- | --- | --- |
 | **macOS** | Apple silicon / Intel (universal binary) | Run the shell script below |
 | **Windows** | Windows 10 / 11 x64 (glass needs Win11 22H2+) | Run the PowerShell script, or download the installer from [Releases](https://github.com/marukolibro/Hop/releases/latest) |
+| **Linux** | x64 / ARM64 with GTK 3 and Ayatana AppIndicator; system proxy currently uses GNOME GSettings | Build locally; a published Linux installer is not available yet |
 
-> Linux is not supported.
+> Linux can run a local development build. System proxy on non-GNOME desktops, TUN mode, and Linux packages on GitHub Releases are still missing.
 
 ### macOS
 
@@ -255,7 +256,7 @@ Hop (MyGo native UI) ── REST / WebSocket ──▶ mihomo core (127.0.0.1)
 | Mixed proxy (HTTP + SOCKS5) | `127.0.0.1:17890` | `127.0.0.1:17892` |
 | Core controller | `127.0.0.1:19090` | `127.0.0.1:19092` |
 | Core DNS (when needed) | `127.0.0.1:17853` | `127.0.0.1:17855` |
-| Data directory (`0600`) | macOS: `~/Library/Application Support/hop/`<br>Windows: `%AppData%\hop` | `hop-dev` (isolated, never touches helper) |
+| Data directory (`0600`) | macOS: `~/Library/Application Support/hop/`<br>Windows: `%AppData%\hop`<br>Linux: `~/.config/hop/` | `hop-dev` (isolated, never touches helper) |
 
 ### Run & test locally
 
@@ -271,6 +272,8 @@ TMPDIR=/tmp HOP_MIHOMO_BINARY="$PWD/resources/darwin-arm64/bin/mihomo" go test .
 ```
 
 On Windows, pass `windows-amd64` to both scripts (in Git Bash) and point `HOP_MIHOMO_BINARY` to `mihomo.exe`. Cross-compile with `go tool mygo build -platform windows/amd64`.
+
+On Linux, fetch with `linux-amd64` or `linux-arm64` (the TUN helper is not built), then run `go tool mygo dev` or `go tool mygo build -platform linux/amd64`.
 
 ### Project layout
 
