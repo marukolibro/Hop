@@ -12,7 +12,8 @@ import (
 	"hop/internal/repository/sysdns"
 )
 
-const resolvectlCommand = "/usr/bin/resolvectl"
+// Overridable in tests so a fake resolvectl can stand in.
+var resolvectlCommand = "/usr/bin/resolvectl"
 
 // List returns the systemd-resolved links, or "system" when resolved is not
 // running.
@@ -53,11 +54,10 @@ func linuxServices(ctx context.Context) ([]ServiceState, error) {
 	}
 	out, err := exec.CommandContext(ctx, resolvectlCommand, "dns").Output()
 	if err != nil {
-		servers, readErr := sysdns.Read(ctx, "system")
-		if readErr != nil {
-			return nil, fmt.Errorf("list resolved links: %w", err)
-		}
-		return []ServiceState{{Name: "system", DNS: servers}}, nil
+		// Falling back to "system" here would make restore treat the real
+		// links as gone, skip them, and delete the only record of the
+		// original servers.
+		return nil, fmt.Errorf("list resolved links (resolvectl dns): %w", err)
 	}
 	return parseResolvectlLinks(string(out)), nil
 }

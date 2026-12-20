@@ -2,7 +2,11 @@
 
 package sysproxy
 
-import "testing"
+import (
+	"testing"
+
+	"hop/internal/model"
+)
 
 func TestUnquoteGSettings(t *testing.T) {
 	if got := unquoteGSettings("'manual'"); got != "manual" {
@@ -28,5 +32,31 @@ func TestGnomeIgnoreHosts(t *testing.T) {
 	got := gnomeIgnoreHosts([]string{"localhost", "127.0.0.1"})
 	if got != "['localhost', '127.0.0.1']" {
 		t.Fatalf("gnomeIgnoreHosts = %q", got)
+	}
+}
+
+func TestMergeProxyStatesKeepsKDEWhenGNOMEIsUnset(t *testing.T) {
+	kde := model.SystemProxyState{
+		HTTP: model.ProxyEndpoint{Enabled: true, Host: "127.0.0.1", Port: 7890},
+	}
+	got := mergeProxyStates(model.SystemProxyState{}, kde)
+	if !got.HTTP.Enabled || got.HTTP.Port != 7890 {
+		t.Fatalf("mergeProxyStates = %+v, want KDE's proxy", got)
+	}
+}
+
+func TestMergeProxyStatesSurfacesAConflictingDesktop(t *testing.T) {
+	gnome := model.SystemProxyState{
+		HTTP: model.ProxyEndpoint{Enabled: true, Host: "127.0.0.1", Port: 17890},
+	}
+	kde := model.SystemProxyState{
+		HTTP: model.ProxyEndpoint{Enabled: true, Host: "127.0.0.1", Port: 7890},
+	}
+	got := mergeProxyStates(gnome, kde)
+	if got.HTTP.Port != 17890 {
+		t.Fatalf("HTTP = %+v, want GNOME", got.HTTP)
+	}
+	if !got.HTTPS.Enabled || got.HTTPS.Port != 7890 {
+		t.Fatalf("HTTPS = %+v, want the conflicting KDE proxy", got.HTTPS)
 	}
 }

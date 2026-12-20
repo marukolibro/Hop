@@ -721,15 +721,15 @@ func (s *server) takeoverDNS(ctx context.Context) error {
 			}
 			backup.Services[svc.Name] = servers
 		}
+		if err := sysdns.FillBackup(ctx, &backup); err != nil {
+			return err
+		}
 		if err := writeDNSBackup(backupPath, backup); err != nil {
 			return err
 		}
 	}
 	resolvers := managedResolvers
 	for _, svc := range services {
-		if slices.Equal(svc.DNS, resolvers) {
-			continue
-		}
 		if err := sysdns.Write(ctx, svc.Name, resolvers); err != nil {
 			return errors.Join(fmt.Errorf("point the DNS of %q at Hop's resolvers: %w", svc.Name, err), s.restoreFresh())
 		}
@@ -792,15 +792,11 @@ func (s *server) restoreLocked(ctx context.Context) error {
 	}
 	var failures []error
 	for _, service := range sortedServiceNames(backup.Services) {
-		cur, ok := current[service]
-		if !ok {
+		if _, ok := current[service]; !ok {
 			slog.Warn("a network service in the DNS backup no longer exists; skipping it", "service", service)
 			continue
 		}
-		if slices.Equal(cur, backup.Services[service]) {
-			continue
-		}
-		if err := sysdns.Write(ctx, service, backup.Services[service]); err != nil {
+		if err := sysdns.Restore(ctx, backup, service); err != nil {
 			failures = append(failures, fmt.Errorf("restore the DNS of %q: %w", service, err))
 		}
 	}

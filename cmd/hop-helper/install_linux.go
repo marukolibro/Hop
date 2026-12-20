@@ -105,15 +105,44 @@ func runUninstall(args []string) error {
 	defer logFile.Close()
 	slog.SetDefault(slog.New(slog.NewTextHandler(logFile, nil)))
 	slog.Info("uninstalling the helper")
-	_ = systemctl("disable", "--now", helper.UnitName)
-	_ = os.Remove(helper.UnitPath)
-	_ = systemctl("daemon-reload")
-	_ = os.Remove(helper.SocketPath)
-	_ = os.Remove(helper.ToolPath)
-	_ = os.RemoveAll(helper.HomeDir)
-	_ = os.Remove(filepath.Dir(helper.ToolPath))
+	if err := systemctl("disable", "--now", helper.UnitName); err != nil {
+		slog.Warn("could not stop the helper unit", "error", err)
+	}
+	var failures []error
+	if err := removeIfPresent(helper.UnitPath); err != nil {
+		failures = append(failures, fmt.Errorf("remove the helper unit (path=%q): %w", helper.UnitPath, err))
+	}
+	if err := systemctl("daemon-reload"); err != nil {
+		failures = append(failures, err)
+	}
+	if err := removeIfPresent(helper.SocketPath); err != nil {
+		failures = append(failures, fmt.Errorf("remove the helper socket (path=%q): %w", helper.SocketPath, err))
+	}
+	if err := removeIfPresent(helper.ToolPath); err != nil {
+		failures = append(failures, fmt.Errorf("remove the helper binary (path=%q): %w", helper.ToolPath, err))
+	}
+	if err := os.RemoveAll(helper.HomeDir); err != nil {
+		failures = append(failures, fmt.Errorf("remove the helper's files (dir=%q): %w", helper.HomeDir, err))
+	}
+	if err := os.Remove(filepath.Dir(helper.ToolPath)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		// The parent is shared with nothing else today; a failure here means
+		// something else was put beside the helper, which is not ours to
+		// remove.
+		slog.Info("leaving the Hop program directory", "path", filepath.Dir(helper.ToolPath), "error", err)
+	}
+	if len(failures) > 0 {
+		return errors.Join(failures...)
+	}
 	slog.Info("the helper is uninstalled")
 	return nil
+}
+
+func removeIfPresent(path string) error {
+	err := os.Remove(path)
+	if err == nil || errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
 }
 
 func openInstallLog() (*os.File, error) {

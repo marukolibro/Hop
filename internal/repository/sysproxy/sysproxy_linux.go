@@ -4,6 +4,7 @@ package sysproxy
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 	"strconv"
@@ -12,55 +13,118 @@ import (
 	"hop/internal/model"
 )
 
-// Current reads the desktop proxy Linux applies now: GNOME's when its
-// schema is there, KDE's otherwise. There is no single Linux system proxy;
-// these two cover the desktops Hop's users run.
+// Current reads every desktop proxy Linux may apply. GNOME and KDE are
+// both reported when both are present, so another app holding one of them
+// is not hidden by the other being unset.
 func (c *Controller) Current(ctx context.Context) (model.SystemProxyState, error) {
-	if gnomeAvailable(ctx) {
-		return readGNOME(ctx)
+	var gnome, kde model.SystemProxyState
+	haveGNOME := gnomeAvailable(ctx)
+	haveKDE := kdeAvailable()
+	if haveGNOME {
+		state, err := readGNOME(ctx)
+		if err != nil {
+			return model.SystemProxyState{}, err
+		}
+		gnome = state
 	}
-	if kdeAvailable() {
-		return readKDE(ctx)
+	if haveKDE {
+		state, err := readKDE(ctx)
+		if err != nil {
+			return model.SystemProxyState{}, err
+		}
+		kde = state
 	}
-	return model.SystemProxyState{}, nil
+	return mergeProxyStates(gnome, kde), nil
 }
 
 // Set points GNOME and KDE at host:port when each is present, with bypass
 // so local and LAN traffic skips the proxy.
 func (c *Controller) Set(ctx context.Context, host string, port int, bypass []string) error {
 	wrote := false
+	var errs []error
 	if gnomeAvailable(ctx) {
 		if err := writeGNOME(ctx, host, port, bypass); err != nil {
-			return err
+			errs = append(errs, err)
+		} else {
+			wrote = true
 		}
-		wrote = true
 	}
 	if kdeAvailable() {
 		if err := writeKDE(ctx, host, port, bypass); err != nil {
-			return err
+			errs = append(errs, err)
+		} else {
+			wrote = true
 		}
-		wrote = true
 	}
-	if !wrote {
+	if !wrote && len(errs) == 0 {
 		return fmt.Errorf("no Linux desktop proxy Hop can set (need GNOME gsettings or KDE kwriteconfig)")
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
-// Clear turns GNOME and KDE proxies off when each is present.
+// Clear turns GNOME and KDE proxies off when each is present. A failure on
+// one desktop does not skip the other.
 func (c *Controller) Clear(ctx context.Context) error {
+	var errs []error
 	if gnomeAvailable(ctx) {
 		if err := gsettings(ctx, "set", "org.gnome.system.proxy", "mode", "none"); err != nil {
-			return err
+			errs = append(errs, err)
 		}
 	}
 	if kdeAvailable() {
 		if err := kdeWrite(ctx, "ProxyType", "0"); err != nil {
-			return err
+			errs = append(errs, err)
+		} else {
+			notifyKDE(ctx)
 		}
-		notifyKDE(ctx)
 	}
-	return nil
+	return errors.Join(errs...)
+}
+
+// mergeProxyStates combines GNOME and KDE. When the two desktops point the
+// same protocol at different places, both endpoints are kept so ownership
+// cannot hide the other app.
+func mergeProxyStates(gnome, kde model.SystemProxyState) model.SystemProxyState {
+	out := model.SystemProxyState{
+		AutoConfig: gnome.AutoConfig || kde.AutoConfig,
+		HTTP:       firstEnabled(gnome.HTTP, kde.HTTP),
+		HTTPS:      firstEnabled(gnome.HTTPS, kde.HTTPS),
+		SOCKS:      firstEnabled(gnome.SOCKS, kde.SOCKS),
+	}
+	placeConflict(&out, gnome.HTTP, kde.HTTP)
+	placeConflict(&out, gnome.HTTPS, kde.HTTPS)
+	placeConflict(&out, gnome.SOCKS, kde.SOCKS)
+	return out
+}
+
+func firstEnabled(a, b model.ProxyEndpoint) model.ProxyEndpoint {
+	if a.Enabled {
+		return a
+	}
+	return b
+}
+
+func endpointsDiffer(a, b model.ProxyEndpoint) bool {
+	return a.Enabled && b.Enabled && (a.Host != b.Host || a.Port != b.Port)
+}
+
+func placeConflict(state *model.SystemProxyState, a, b model.ProxyEndpoint) {
+	if !endpointsDiffer(a, b) {
+		return
+	}
+	other := b
+	for _, slot := range []*model.ProxyEndpoint{&state.HTTP, &state.HTTPS, &state.SOCKS} {
+		if !slot.Enabled {
+			*slot = other
+			return
+		}
+		if slot.Host == other.Host && slot.Port == other.Port {
+			return
+		}
+	}
+	// Every slot is already filled with a different proxy: treat the
+	// desktop as held so Hop will not overwrite either side.
+	state.AutoConfig = true
 }
 
 func gnomeAvailable(ctx context.Context) bool {

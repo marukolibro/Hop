@@ -64,6 +64,15 @@ func setArgs(service string, servers []string) []string {
 	return append(args, servers...)
 }
 
+// FillBackup adds platform-specific restore data. macOS restores from the
+// per-service server lists alone.
+func FillBackup(context.Context, *Backup) error { return nil }
+
+// Restore returns service to the DNS the backup kept.
+func Restore(ctx context.Context, backup Backup, service string) error {
+	return Write(ctx, service, backup.Services[service])
+}
+
 // FlushCache drops what macOS cached for the old resolvers. It never signals
 // any process.
 func FlushCache(ctx context.Context) error {

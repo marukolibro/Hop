@@ -16,6 +16,12 @@ func Read(context.Context, string) ([]string, error) { return nil, ErrUnsupporte
 // Write is a stub everywhere but darwin.
 func Write(context.Context, string, []string) error { return ErrUnsupported }
 
+// FillBackup is a stub everywhere but darwin and Linux.
+func FillBackup(context.Context, *Backup) error { return ErrUnsupported }
+
+// Restore is a stub everywhere but darwin and Linux.
+func Restore(context.Context, Backup, string) error { return ErrUnsupported }
+
 // FlushCache is a stub everywhere but darwin.
 func FlushCache(context.Context) error { return ErrUnsupported }
 
