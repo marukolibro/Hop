@@ -11,6 +11,15 @@ import (
 	"testing"
 )
 
+func TestRestoreAbsentKeepsTheSystemResolver(t *testing.T) {
+	if !RestoreAbsent(Backup{}, "system") {
+		t.Fatal("RestoreAbsent(system) = false, want restore of the resolver file")
+	}
+	if RestoreAbsent(Backup{}, "eth0") {
+		t.Fatal("RestoreAbsent(eth0) = true, want a missing link skipped")
+	}
+}
+
 func TestParseResolvectlDNS(t *testing.T) {
 	got := parseResolvectlDNS("Link 2 (eth0): 192.168.1.1 1.1.1.1\n")
 	want := []string{"192.168.1.1", "1.1.1.1"}
@@ -109,6 +118,7 @@ func TestRestoreRevertsResolvedLinkAndReportsRevertFailure(t *testing.T) {
 	script := filepath.Join(dir, "resolvectl")
 	body := "#!/bin/sh\n" +
 		"echo \"$@\" >> \"" + logPath + "\"\n" +
+		"if [ \"$1\" = status ]; then exit 0; fi\n" +
 		"if [ \"$1\" = revert ]; then echo revert failed >&2; exit 1; fi\n" +
 		"if [ \"$1\" = dns ] && [ \"$#\" -eq 2 ]; then echo \"Link 2 ($2): 192.168.1.1\"; fi\n" +
 		"exit 0\n"
@@ -133,6 +143,7 @@ func TestRestoreRevertsWithoutRoutingDomain(t *testing.T) {
 	script := filepath.Join(dir, "resolvectl")
 	body := "#!/bin/sh\n" +
 		"echo \"$@\" >> \"" + logPath + "\"\n" +
+		"if [ \"$1\" = status ]; then exit 0; fi\n" +
 		"if [ \"$1\" = dns ] && [ \"$#\" -eq 2 ]; then echo \"Link 2 ($2): 192.168.1.1\"; fi\n" +
 		"exit 0\n"
 	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {

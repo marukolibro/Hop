@@ -792,7 +792,7 @@ func (s *server) restoreLocked(ctx context.Context) error {
 	}
 	var failures []error
 	for _, service := range sortedServiceNames(backup.Services) {
-		if _, ok := current[service]; !ok {
+		if _, ok := current[service]; !ok && !sysdns.RestoreAbsent(backup, service) {
 			slog.Warn("a network service in the DNS backup no longer exists; skipping it", "service", service)
 			continue
 		}

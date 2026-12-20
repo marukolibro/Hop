@@ -73,6 +73,10 @@ func Restore(ctx context.Context, backup Backup, service string) error {
 	return Write(ctx, service, backup.Services[service])
 }
 
+// RestoreAbsent says whether restore should still run when the service is
+// gone from the current list. macOS skips a service that no longer exists.
+func RestoreAbsent(Backup, string) bool { return false }
+
 // FlushCache drops what macOS cached for the old resolvers. It never signals
 // any process.
 func FlushCache(ctx context.Context) error {

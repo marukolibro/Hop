@@ -22,6 +22,9 @@ func FillBackup(context.Context, *Backup) error { return ErrUnsupported }
 // Restore is a stub everywhere but darwin and Linux.
 func Restore(context.Context, Backup, string) error { return ErrUnsupported }
 
+// RestoreAbsent is a stub everywhere but darwin and Linux.
+func RestoreAbsent(Backup, string) bool { return false }
+
 // FlushCache is a stub everywhere but darwin.
 func FlushCache(context.Context) error { return ErrUnsupported }
 

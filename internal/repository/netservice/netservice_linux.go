@@ -45,7 +45,7 @@ func ActiveServices(ctx context.Context) ([]ServiceState, error) {
 }
 
 func linuxServices(ctx context.Context) ([]ServiceState, error) {
-	if _, err := os.Stat(resolvectlCommand); err != nil {
+	if !resolvedUsable(ctx) {
 		servers, readErr := sysdns.Read(ctx, "system")
 		if readErr != nil {
 			return nil, readErr
@@ -54,12 +54,19 @@ func linuxServices(ctx context.Context) ([]ServiceState, error) {
 	}
 	out, err := exec.CommandContext(ctx, resolvectlCommand, "dns").Output()
 	if err != nil {
-		// Falling back to "system" here would make restore treat the real
-		// links as gone, skip them, and delete the only record of the
-		// original servers.
+		// Resolved is answering, so a listing failure is not "resolved is
+		// down". Falling back to "system" here would make restore treat the
+		// real links as gone, skip them, and delete the DNS backup.
 		return nil, fmt.Errorf("list resolved links (resolvectl dns): %w", err)
 	}
 	return parseResolvectlLinks(string(out)), nil
+}
+
+func resolvedUsable(ctx context.Context) bool {
+	if _, err := os.Stat(resolvectlCommand); err != nil {
+		return false
+	}
+	return exec.CommandContext(ctx, resolvectlCommand, "status").Run() == nil
 }
 
 func parseResolvectlLinks(out string) []ServiceState {

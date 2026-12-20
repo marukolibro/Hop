@@ -25,10 +25,20 @@ var (
 // ErrUnsupported says the system DNS cannot be managed on this platform.
 var ErrUnsupported = errors.New("managing the system DNS is not supported on this platform yet")
 
+// ResolvedUsable says systemd-resolved is answering. The resolvectl binary
+// can be installed while the daemon is stopped; DNS then has to go through
+// /etc/resolv.conf.
+func ResolvedUsable(ctx context.Context) bool {
+	if !resolvectlAvailable() {
+		return false
+	}
+	return exec.CommandContext(ctx, resolvectlCommand, "status").Run() == nil
+}
+
 // Read returns the DNS servers of service. On Linux a service is a
 // systemd-resolved link, or "system" when resolved is not running.
 func Read(ctx context.Context, service string) ([]string, error) {
-	if service == "system" || !resolvectlAvailable() {
+	if service == "system" || !ResolvedUsable(ctx) {
 		return readResolvConf()
 	}
 	out, err := exec.CommandContext(ctx, resolvectlCommand, "dns", service).Output()
@@ -41,7 +51,7 @@ func Read(ctx context.Context, service string) ([]string, error) {
 // Write sets the DNS servers of service for a takeover: resolved links are
 // pointed at servers and every lookup is routed through that link.
 func Write(ctx context.Context, service string, servers []string) error {
-	if service == "system" || !resolvectlAvailable() {
+	if service == "system" || !ResolvedUsable(ctx) {
 		return writeResolvConf(servers)
 	}
 	args := []string{"dns", service}
@@ -63,11 +73,11 @@ func Write(ctx context.Context, service string, servers []string) error {
 // FillBackup records the resolver file when Linux is managing DNS through
 // /etc/resolv.conf, so restore can put search, options, and a stub symlink
 // back rather than only the nameserver lines.
-func FillBackup(_ context.Context, backup *Backup) error {
+func FillBackup(ctx context.Context, backup *Backup) error {
 	if backup == nil {
 		return errors.New("the DNS backup is missing")
 	}
-	if resolvectlAvailable() {
+	if ResolvedUsable(ctx) {
 		if _, system := backup.Services["system"]; !system {
 			return nil
 		}
@@ -86,7 +96,7 @@ func FillBackup(_ context.Context, backup *Backup) error {
 // the snapshot FillBackup kept.
 func Restore(ctx context.Context, backup Backup, service string) error {
 	servers := backup.Services[service]
-	if service == "system" || !resolvectlAvailable() {
+	if service == "system" || !ResolvedUsable(ctx) {
 		return restoreResolvConf(backup, servers)
 	}
 	if err := revertLink(ctx, service); err != nil {
@@ -105,9 +115,16 @@ func Restore(ctx context.Context, backup Backup, service string) error {
 	return writeLinkDNS(ctx, service, servers)
 }
 
+// RestoreAbsent says the resolver file still has to be put back even if
+// "system" is no longer listed, which happens when resolved links appear
+// after a takeover that found none.
+func RestoreAbsent(_ Backup, service string) bool {
+	return service == "system"
+}
+
 // FlushCache drops what systemd-resolved cached. It never signals any process.
 func FlushCache(ctx context.Context) error {
-	if !resolvectlAvailable() {
+	if !ResolvedUsable(ctx) {
 		return nil
 	}
 	out, err := exec.CommandContext(ctx, resolvectlCommand, "flush-caches").CombinedOutput()

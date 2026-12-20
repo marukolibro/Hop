@@ -59,7 +59,13 @@ func (c *Controller) Set(ctx context.Context, host string, port int, bypass []st
 	if !wrote && len(errs) == 0 {
 		return fmt.Errorf("no Linux desktop proxy Hop can set (need GNOME gsettings or KDE kwriteconfig)")
 	}
-	return errors.Join(errs...)
+	if err := errors.Join(errs...); err != nil {
+		// A partial write can leave GNOME and KDE on different Hop ports.
+		// Current would then report another owner and Disable would refuse
+		// to clear Hop's own proxy.
+		return errors.Join(err, c.Clear(ctx))
+	}
+	return nil
 }
 
 // Clear turns GNOME and KDE proxies off when each is present. A failure on
@@ -122,9 +128,9 @@ func placeConflict(state *model.SystemProxyState, a, b model.ProxyEndpoint) {
 			return
 		}
 	}
-	// Every slot is already filled with a different proxy: treat the
-	// desktop as held so Hop will not overwrite either side.
-	state.AutoConfig = true
+	// Every slot is already filled: keep the conflicting endpoint visible
+	// so ownership is another app, not a PAC script.
+	state.SOCKS = other
 }
 
 func gnomeAvailable(ctx context.Context) bool {

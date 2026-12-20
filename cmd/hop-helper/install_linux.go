@@ -118,20 +118,21 @@ func runUninstall(args []string) error {
 	if err := removeIfPresent(helper.SocketPath); err != nil {
 		failures = append(failures, fmt.Errorf("remove the helper socket (path=%q): %w", helper.SocketPath, err))
 	}
-	if err := removeIfPresent(helper.ToolPath); err != nil {
-		failures = append(failures, fmt.Errorf("remove the helper binary (path=%q): %w", helper.ToolPath, err))
-	}
 	if err := os.RemoveAll(helper.HomeDir); err != nil {
 		failures = append(failures, fmt.Errorf("remove the helper's files (dir=%q): %w", helper.HomeDir, err))
+	}
+	if len(failures) > 0 {
+		// Leave the helper binary in place so Uninstall can be retried.
+		return errors.Join(failures...)
+	}
+	if err := removeIfPresent(helper.ToolPath); err != nil {
+		return fmt.Errorf("remove the helper binary (path=%q): %w", helper.ToolPath, err)
 	}
 	if err := os.Remove(filepath.Dir(helper.ToolPath)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		// The parent is shared with nothing else today; a failure here means
 		// something else was put beside the helper, which is not ours to
 		// remove.
 		slog.Info("leaving the Hop program directory", "path", filepath.Dir(helper.ToolPath), "error", err)
-	}
-	if len(failures) > 0 {
-		return errors.Join(failures...)
 	}
 	slog.Info("the helper is uninstalled")
 	return nil
