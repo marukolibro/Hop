@@ -15,6 +15,16 @@ import (
 	"strconv"
 
 	"hop/internal/repository/helper"
+	"hop/internal/repository/plainfile"
+)
+
+const (
+	// maxHelperOrCoreBytes bounds the helper and core copies. The bundled
+	// core is tens of megabytes; a larger file is not one Hop ships.
+	maxHelperOrCoreBytes = 256 << 20
+	// maxGeodataBytes bounds one geodata file, matching the helper's later
+	// geodata reads.
+	maxGeodataBytes = 128 << 20
 )
 
 // runPlatformCommand handles the elevated commands Hop runs through pkexec:
@@ -55,10 +65,6 @@ func runInstall(args []string) error {
 	slog.SetDefault(slog.New(slog.NewTextHandler(logFile, nil)))
 	slog.Info("installing the helper", "core", *core, "geodata", *geodata, "uid", *uid)
 
-	self, err := os.Executable()
-	if err != nil {
-		return fmt.Errorf("locate the helper binary: %w", err)
-	}
 	if err := stopUnit(); err != nil {
 		slog.Warn("could not stop a previous helper unit", "error", err)
 	}
@@ -70,10 +76,10 @@ func runInstall(args []string) error {
 	if err := os.Chmod(helper.HomeDir, 0o700); err != nil {
 		return fmt.Errorf("guard the helper's home (dir=%q): %w", helper.HomeDir, err)
 	}
-	if err := copyFile(self, helper.ToolPath, 0o755); err != nil {
+	if err := copyRunningHelper(helper.ToolPath, 0o755); err != nil {
 		return err
 	}
-	if err := copyFile(*core, helper.CorePath, 0o755); err != nil {
+	if err := copyPlainFile(*core, helper.CorePath, 0o755, maxHelperOrCoreBytes); err != nil {
 		return err
 	}
 	if err := seedGeodata(*geodata); err != nil {
@@ -166,22 +172,40 @@ func systemctl(args ...string) error {
 	return nil
 }
 
-func copyFile(src, dst string, perm os.FileMode) error {
-	in, err := os.Open(src)
+// copyPlainFile copies a caller-named file as root. Only a plain file is
+// read, and only up to limit bytes, so a symlink or a device node cannot
+// make the elevated install copy an inode the user could not read, and an
+// unbounded copy cannot fill the root disk.
+func copyPlainFile(src, dst string, perm os.FileMode, limit int64) error {
+	data, err := plainfile.Read(src, limit)
 	if err != nil {
-		return fmt.Errorf("open %q: %w", src, err)
+		return fmt.Errorf("read %q: %w", src, err)
+	}
+	return writeInstalledFile(dst, data, perm)
+}
+
+// copyRunningHelper copies the helper pkexec started. /proc/self/exe is the
+// running image, not a path the caller can swap after the process began.
+func copyRunningHelper(dst string, perm os.FileMode) error {
+	in, err := os.Open("/proc/self/exe")
+	if err != nil {
+		return fmt.Errorf("open the running helper: %w", err)
 	}
 	defer in.Close()
-	tmp := dst + ".incoming"
-	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, perm)
+	data, err := io.ReadAll(io.LimitReader(in, maxHelperOrCoreBytes+1))
 	if err != nil {
-		return fmt.Errorf("stage %q: %w", dst, err)
+		return fmt.Errorf("read the running helper: %w", err)
 	}
-	_, copyErr := io.Copy(out, in)
-	closeErr := out.Close()
-	if copyErr != nil || closeErr != nil {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("copy %q to %q: %w", src, dst, errors.Join(copyErr, closeErr))
+	if int64(len(data)) > maxHelperOrCoreBytes {
+		return fmt.Errorf("the running helper is larger than %d bytes", maxHelperOrCoreBytes)
+	}
+	return writeInstalledFile(dst, data, perm)
+}
+
+func writeInstalledFile(dst string, data []byte, perm os.FileMode) error {
+	tmp := dst + ".incoming"
+	if err := os.WriteFile(tmp, data, perm); err != nil {
+		return fmt.Errorf("stage %q: %w", dst, err)
 	}
 	if err := os.Rename(tmp, dst); err != nil {
 		_ = os.Remove(tmp)
@@ -196,10 +220,13 @@ func seedGeodata(dir string) error {
 	}
 	for _, name := range []string{"GeoSite.dat", "geoip.metadb"} {
 		src := filepath.Join(dir, name)
-		if _, err := os.Stat(src); err != nil {
-			continue
+		if _, err := os.Lstat(src); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			return fmt.Errorf("look at geodata (path=%q): %w", src, err)
 		}
-		if err := copyFile(src, filepath.Join(helper.HomeDir, name), 0o644); err != nil {
+		if err := copyPlainFile(src, filepath.Join(helper.HomeDir, name), 0o644, maxGeodataBytes); err != nil {
 			return err
 		}
 	}
