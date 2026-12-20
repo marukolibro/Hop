@@ -14,5 +14,16 @@
   "i18n": {
     "dir": "locales",
     "source": "en"
+  },
+  "linux": {
+    "comment": "Native mihomo proxy client",
+    "categories": ["Network"],
+    "webview": false,
+    "command": "hop",
+    "depends": {
+      "deb": ["pkexec"],
+      "rpm": ["polkit"],
+      "arch": ["polkit"]
+    }
   }
 }

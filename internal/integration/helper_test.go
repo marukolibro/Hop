@@ -56,8 +56,8 @@ func bundledTag(t *testing.T, repoRoot string) string {
 // GitHub, a TUN-off core on the test ports, status, stop. A helper serving
 // only another uid then refuses every request.
 func TestHelperServesItsCore(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("the helper's peer-credential check is darwin's")
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		t.Skip("the helper's peer-credential check is unix's")
 	}
 	binary := os.Getenv("HOP_MIHOMO_BINARY")
 	if binary == "" {

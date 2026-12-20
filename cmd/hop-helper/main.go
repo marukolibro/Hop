@@ -1,8 +1,9 @@
 // Command hop-helper is Hop's privileged helper: the process that owns the
 // mihomo core while TUN mode is on. Hop drives it over a unix socket, and
-// every request is checked against the peer's credentials: on macOS by the
-// peer's uid, on Windows by the socket directory's ACL. In production it
-// runs under a LaunchDaemon on macOS and as a Windows service on Windows;
+// every request is checked against the peer's credentials: on macOS and Linux
+// by the peer's uid, on Windows by the socket directory's ACL. In production it
+// runs under a LaunchDaemon on macOS, as a Windows service on Windows, and as
+// a systemd unit on Linux;
 // every path it uses comes from its flags, so tests can run it unprivileged
 // in temp directories.
 package main

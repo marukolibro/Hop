@@ -94,8 +94,9 @@ func gzipBytes(t *testing.T, content []byte) []byte {
 }
 
 func TestCoreUpgrade(t *testing.T) {
-	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
-		t.Skip("the release asset of this test is the darwin/arm64 one")
+	asset, ok := coreReleaseAsset(runtime.GOOS, runtime.GOARCH)
+	if !ok {
+		t.Skip("no pinned release asset for this platform")
 	}
 	binary := os.Getenv("HOP_MIHOMO_BINARY")
 	if binary == "" {
@@ -114,7 +115,7 @@ func TestCoreUpgrade(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read the core under test: %v", err)
 	}
-	releases := newReleaseServer(t, tag, "mihomo-darwin-arm64-"+tag+".gz")
+	releases := newReleaseServer(t, tag, asset+"-"+tag+".gz")
 
 	appDir := t.TempDir()
 	cfg := config.Config{
@@ -248,4 +249,20 @@ func TestCoreUpgrade(t *testing.T) {
 			t.Errorf("err = %v, want ErrCoreNotUpgradable", err)
 		}
 	})
+}
+
+// coreReleaseAsset is the gzip asset prefix this test serves for goos/goarch.
+// Windows ships a zip, which this test does not unpack.
+func coreReleaseAsset(goos, goarch string) (string, bool) {
+	switch goos + "/" + goarch {
+	case "darwin/arm64":
+		return "mihomo-darwin-arm64", true
+	case "darwin/amd64":
+		return "mihomo-darwin-amd64-compatible", true
+	case "linux/amd64":
+		return "mihomo-linux-amd64-compatible", true
+	case "linux/arm64":
+		return "mihomo-linux-arm64", true
+	}
+	return "", false
 }

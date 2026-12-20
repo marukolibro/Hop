@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Hop · A native mihomo proxy client for macOS and Windows</title>
-<meta name="description" content="Hop is a native macOS and Windows proxy client for the mihomo core. Drawn in Go with MyGo, no webview. / 原生的 macOS 与 Windows 代理客户端,基于 mihomo 内核,没有 WebView。">
+<title>Hop · A native mihomo proxy client for macOS, Windows and Linux</title>
+<meta name="description" content="Hop is a native macOS, Windows and Linux proxy client for the mihomo core. Drawn in Go with MyGo, no webview. / 原生的 macOS、Windows 与 Linux 代理客户端,基于 mihomo 内核,没有 WebView。">
 <meta name="theme-color" content="#fbfbfa">
 <link rel="canonical" href="https://marukolibro.github.io/Hop/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Hop">
 <meta property="og:url" content="https://marukolibro.github.io/Hop/">
 <meta property="og:title" content="Hop: a native proxy client for mihomo">
-<meta property="og:description" content="Native macOS and Windows proxy client for the mihomo core. 原生的 macOS 与 Windows 代理客户端,没有 WebView。">
+<meta property="og:description" content="Native macOS, Windows and Linux proxy client for the mihomo core. 原生的 macOS、Windows 与 Linux 代理客户端,没有 WebView。">
 <meta property="og:image" content="https://marukolibro.github.io/Hop/social-preview.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
@@ -191,7 +191,7 @@ h2 { font-size: 30px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* install */
-.install { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.install { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .install .card { display: flex; flex-direction: column; gap: 16px; }
 .install .card p { font-size: 14px; }
 .install .cmd { width: 100%; background: var(--bg); }
@@ -314,14 +314,15 @@ html[data-lang="zh"] h1 { font-size: 36px; }
         <span data-l="en">A native proxy<br>client for mihomo.</span>
       </h1>
       <p class="lead">
-        <span data-l="zh">界面由 Go 和 MyGo 直接绘制,没有 WebView。macOS 与 Windows 共用同一份代码。订阅自备。</span>
-        <span data-l="en">Drawn directly in Go and MyGo, with no webview. One codebase for macOS and Windows. Bring your own subscription.</span>
+        <span data-l="zh">界面由 Go 和 MyGo 直接绘制,没有 WebView。macOS、Windows 与 Linux 共用同一份代码。订阅自备。</span>
+        <span data-l="en">Drawn directly in Go and MyGo, with no webview. One codebase for macOS, Windows and Linux. Bring your own subscription.</span>
       </p>
       <div class="cta">
         <div class="cmd" data-cmd>
           <div class="cmd-tabs">
             <button type="button" data-os="mac" aria-pressed="true">macOS</button>
             <button type="button" data-os="win" aria-pressed="false">Windows</button>
+            <button type="button" data-os="linux" aria-pressed="false">Linux</button>
           </div>
           <div class="cmd-row">
             <code></code>
@@ -329,8 +330,8 @@ html[data-lang="zh"] h1 { font-size: 36px; }
           </div>
         </div>
         <p class="fine" id="os-note" hidden>
-          <span data-l="zh">Hop 目前只支持 macOS 和 Windows,请在电脑上安装。</span>
-          <span data-l="en">Hop runs on macOS and Windows only. Install it on a computer.</span>
+          <span data-l="zh">Hop 支持 macOS、Windows 和 Linux,请在电脑上安装。</span>
+          <span data-l="en">Hop runs on macOS, Windows and Linux. Install it on a computer.</span>
         </p>
         <p class="fine">
           <span data-l="zh">在终端里运行,装好后自动打开 · 免费开源(GPL-3.0) · <a href="#install">更多安装方式</a></span>
@@ -344,7 +345,7 @@ html[data-lang="zh"] h1 { font-size: 36px; }
       <div class="bar">
         <p><strong><span data-l="zh">原生界面</span><span data-l="en">Native UI</span></strong><span data-l="zh">Go 与 MyGo 直接绘制,不是网页套壳</span><span data-l="en">Drawn in Go and MyGo, not a web page in a shell</span></p>
         <p><strong>mihomo</strong><span data-l="zh">兼容 Clash 订阅与规则</span><span data-l="en">Works with Clash subscriptions and rules</span></p>
-        <p><strong><span data-l="zh">两个平台</span><span data-l="en">Two platforms</span></strong><span data-l="zh">macOS(Apple 芯片与 Intel)和 Windows 10 / 11</span><span data-l="en">macOS (Apple silicon and Intel) and Windows 10 / 11</span></p>
+        <p><strong><span data-l="zh">三个平台</span><span data-l="en">Three platforms</span></strong><span data-l="zh">macOS(Apple 芯片与 Intel)、Windows 10 / 11,以及 Linux x64 / arm64</span><span data-l="en">macOS (Apple silicon and Intel), Windows 10 / 11, and Linux x64 / arm64</span></p>
       </div>
     </div>
   </div>
@@ -381,7 +382,7 @@ html[data-lang="zh"] h1 { font-size: 36px; }
              data-alt-en="Hop's menu bar panel: the exit node, mode, system proxy and TUN switches, and the route list"></div>
         <div>
           <h2><span data-l="zh">不开窗口,也能换线路。</span><span data-l="en">Switch routes without opening the window.</span></h2>
-          <p class="sub"><span data-l="zh">菜单栏(macOS)或托盘(Windows)里的面板,能换线路和节点、切换模式、开关代理。</span><span data-l="en">The panel in the menu bar (macOS) or tray (Windows) switches routes, nodes and modes, and turns the proxy on and off.</span></p>
+          <p class="sub"><span data-l="zh">菜单栏(macOS)或托盘(Windows / Linux)里的面板,能换线路和节点、切换模式、开关代理。</span><span data-l="en">The panel in the menu bar (macOS) or tray (Windows / Linux) switches routes, nodes and modes, and turns the proxy on and off.</span></p>
           <ul>
             <li><span data-l="zh">菜单栏图标旁可以显示实时速度</span><span data-l="en">The live speed can sit beside the menu bar icon</span></li>
             <li><span data-l="zh">关掉窗口,Hop 继续在后台运行</span><span data-l="en">Close the window and Hop keeps running</span></li>
@@ -463,7 +464,7 @@ html[data-lang="zh"] h1 { font-size: 36px; }
     <div class="wrap">
       <header>
         <h2><span data-l="zh">还有一个终端,叫 Hack。</span><span data-l="en">And one terminal, called Hack.</span></h2>
-        <p class="sub"><span data-l="zh">在设置的主题里选。黑底荧光绿,字体随应用带着,macOS 和 Windows 上画得一样;点一下线路里的分组,直接换它走的节点。</span><span data-l="en">Choose it in Settings, under Theme. Phosphor green on black, with its typeface inside the app, so macOS and Windows draw it alike; click a group in the routes to change its node.</span></p>
+        <p class="sub"><span data-l="zh">在设置的主题里选。黑底荧光绿,字体随应用带着,macOS、Windows 和 Linux 上画得一样;点一下线路里的分组,直接换它走的节点。</span><span data-l="en">Choose it in Settings, under Theme. Phosphor green on black, with its typeface inside the app, so macOS, Windows and Linux draw it alike; click a group in the routes to change its node.</span></p>
       </header>
       <div class="pair">
         <div class="win" data-shot="hack-nodes" data-scheme="dark"
@@ -524,6 +525,12 @@ html[data-lang="zh"] h1 { font-size: 36px; }
           <div class="cmd" data-cmd data-fixed="win"><div class="cmd-row"><code></code><button class="copy" type="button"><span data-l="zh">复制</span><span data-l="en">Copy</span></button></div></div>
           <small><span data-l="zh">也可以从<a href="https://github.com/marukolibro/Hop/releases/latest">发布页</a>下载安装包。安装包还没有代码签名,手动运行时 SmartScreen 会提示:选「更多信息 → 仍要运行」。</span><span data-l="en">Or download the installer from the <a href="https://github.com/marukolibro/Hop/releases/latest">releases page</a>. It isn't code signed yet, so SmartScreen asks when you run it by hand: choose "More info → Run anyway".</span></small>
         </div>
+        <div class="card">
+          <h3>Linux</h3>
+          <p><span data-l="zh">x64 和 arm64,需要 GTK 4.14 或更新。脚本不需要 sudo,会校验下载文件的大小和 Ed25519 签名,装到当前用户的 ~/.local。</span><span data-l="en">x64 and arm64, with GTK 4.14 or later. No sudo; the script checks the download's size and Ed25519 signature, then installs for the current user under ~/.local.</span></p>
+          <div class="cmd" data-cmd data-fixed="linux"><div class="cmd-row"><code></code><button class="copy" type="button"><span data-l="zh">复制</span><span data-l="en">Copy</span></button></div></div>
+          <small><span data-l="zh">也可以从<a href="https://github.com/marukolibro/Hop/releases/latest">发布页</a>下载 .deb 或 .rpm。GNOME 托盘需要 AppIndicator 扩展。</span><span data-l="en">Or download a .deb or .rpm from the <a href="https://github.com/marukolibro/Hop/releases/latest">releases page</a>. GNOME shows the tray when the AppIndicator extension is enabled.</span></small>
+        </div>
       </div>
     </div>
   </section>
@@ -544,7 +551,7 @@ html[data-lang="zh"] h1 { font-size: 36px; }
         </details>
         <details>
           <summary><span data-l="zh">为什么 TUN 要装辅助组件?</span><span data-l="en">Why does TUN install a helper?</span></summary>
-          <p><span data-l="zh">TUN 需要管理员权限才能接管网络。Hop 自己不以管理员运行,而是让一个很小的辅助组件(macOS 上是 LaunchDaemon,Windows 上是服务)来启动内核。只在你开 TUN 时才需要,装一次、授权一次。</span><span data-l="en">A TUN needs administrator rights to take over the network. Hop never runs as administrator; a small helper (a LaunchDaemon on macOS, a service on Windows) starts the core instead. It's needed only when you turn TUN on, installed once with one authorization.</span></p>
+          <p><span data-l="zh">TUN 需要管理员权限才能接管网络。Hop 自己不以管理员运行,而是让一个很小的辅助组件(macOS 上是 LaunchDaemon,Windows 上是服务,Linux 上是 systemd 单元)来启动内核。只在你开 TUN 时才需要,装一次、授权一次。</span><span data-l="en">A TUN needs administrator rights to take over the network. Hop never runs as administrator; a small helper (a LaunchDaemon on macOS, a service on Windows, a systemd unit on Linux) starts the core instead. It's needed only when you turn TUN on, installed once with one authorization.</span></p>
         </details>
         <details>
           <summary><span data-l="zh">macOS 提示「已损坏」或「无法打开」怎么办?</span><span data-l="en">macOS says the app is damaged or can't be opened.</span></summary>
@@ -567,6 +574,7 @@ html[data-lang="zh"] h1 { font-size: 36px; }
           <div class="cmd-tabs">
             <button type="button" data-os="mac" aria-pressed="true">macOS</button>
             <button type="button" data-os="win" aria-pressed="false">Windows</button>
+            <button type="button" data-os="linux" aria-pressed="false">Linux</button>
           </div>
           <div class="cmd-row">
             <code></code>
@@ -600,9 +608,10 @@ html[data-lang="zh"] h1 { font-size: 36px; }
   var REPO = "marukolibro/Hop";
   var COMMANDS = {
     mac: "curl -fsSL https://github.com/" + REPO + "/releases/latest/download/install.sh | sh",
-    win: "irm https://github.com/" + REPO + "/releases/latest/download/install.ps1 | iex"
+    win: "irm https://github.com/" + REPO + "/releases/latest/download/install.ps1 | iex",
+    linux: "curl -fsSL https://github.com/" + REPO + "/releases/latest/download/install-linux.sh | sh"
   };
-  /* detectOS names the visitor's system: "mac", "win", or "other" (a phone, a tablet, Linux). */
+  /* detectOS names the visitor's system: "mac", "win", "linux", or "other" (a phone or a tablet). */
   function detectOS(nav) {
     var ua = nav.userAgent || "";
     var platform = (nav.userAgentData && nav.userAgentData.platform) || nav.platform || "";
@@ -610,10 +619,11 @@ html[data-lang="zh"] h1 { font-size: 36px; }
     if (/Win/i.test(platform) || /Windows/i.test(ua)) return "win";
     // An iPad asks for the desktop site as a Mac, but has a touch screen.
     if (/Mac/i.test(platform) || /Macintosh/i.test(ua)) return nav.maxTouchPoints > 1 ? "other" : "mac";
+    if (/Linux/i.test(platform) || /Linux/i.test(ua)) return "linux";
     return "other";
   }
   var detected = detectOS(navigator);
-  var os = detected === "win" ? "win" : "mac";
+  var os = detected === "win" || detected === "linux" ? detected : "mac";
   if (detected === "other") document.getElementById("os-note").hidden = false;
 
   function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -645,8 +655,8 @@ html[data-lang="zh"] h1 { font-size: 36px; }
     root.lang = root.dataset.lang === "zh" ? "zh-CN" : "en";
     document.querySelector('meta[name="theme-color"]').content = root.dataset.scheme === "dark" ? "#0e0f11" : "#fbfbfa";
     document.title = root.dataset.lang === "zh"
-      ? "Hop · macOS 与 Windows 的原生 mihomo 代理客户端"
-      : "Hop · A native mihomo proxy client for macOS and Windows";
+      ? "Hop · macOS、Windows 与 Linux 的原生 mihomo 代理客户端"
+      : "Hop · A native mihomo proxy client for macOS, Windows and Linux";
     paintShots();
     renderRelease();
     updateTagline();

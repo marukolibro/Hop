@@ -1,7 +1,7 @@
 // Package helper talks to Hop's privileged helper (cmd/hop-helper): the
 // root-run process that runs Hop's core, TUN on or off, once it is installed,
-// over a unix socket, and installs and removes its LaunchDaemon on macOS or
-// its service on Windows.
+// over a unix socket, and installs and removes its LaunchDaemon on macOS, its
+// service on Windows, or its systemd unit on Linux.
 package helper
 
 import (

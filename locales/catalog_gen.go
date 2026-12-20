@@ -4110,6 +4110,16 @@ func (msgs Messages) TunInstallDescription(prompt string) string {
 	return Catalog.Format(msgs.locale, "tunInstallDescription", map[string]any{"prompt": prompt})
 }
 
+// TunPromptLinux says "Linux will ask for administrator permission once"
+// in the language the app shows.
+func TunPromptLinux() string { return In(i18n.Locale()).TunPromptLinux() }
+
+// TunPromptLinux says "Linux will ask for administrator permission once"
+// in the language of msgs.
+func (msgs Messages) TunPromptLinux() string {
+	return Catalog.Format(msgs.locale, "tunPromptLinux", nil)
+}
+
 // TunPromptMac says "macOS will ask for your administrator password once"
 // in the language the app shows.
 func TunPromptMac() string { return In(i18n.Locale()).TunPromptMac() }

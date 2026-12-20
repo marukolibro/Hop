@@ -128,6 +128,10 @@ func assetName(goos string, goarch string, tag string) (string, error) {
 		return "mihomo-darwin-amd64-compatible-" + tag + ".gz", nil
 	case "windows/amd64":
 		return "mihomo-windows-amd64-compatible-" + tag + ".zip", nil
+	case "linux/amd64":
+		return "mihomo-linux-amd64-compatible-" + tag + ".gz", nil
+	case "linux/arm64":
+		return "mihomo-linux-arm64-" + tag + ".gz", nil
 	}
 	return "", fmt.Errorf("no mihomo build is offered for %s/%s", goos, goarch)
 }

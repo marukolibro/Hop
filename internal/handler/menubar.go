@@ -106,8 +106,16 @@ func NewMenuBar(win *mygo.Window, d *Dashboard) (*MenuBar, error) {
 	// Sync once immediately using tray.Dark() so dark menu bars start with the
 	// right palette and tooltip.
 	m.drawRest()
-	tray.OnClick(m.togglePanel)
-	tray.OnRightClick(m.popUpMenu)
+	if runtime.GOOS == "linux" {
+		// AppIndicator opens a menu on click and reports no icon bounds, so
+		// the flyout cannot anchor. Keep Open / Quit on the icon, and treat
+		// activation as showing the window.
+		tray.SetMenu(m.linuxTrayMenu())
+		tray.OnClick(m.showWindow)
+	} else {
+		tray.OnClick(m.togglePanel)
+		tray.OnRightClick(m.popUpMenu)
+	}
 	offAppearance := tray.OnAppearanceChange(func() {
 		mygo.RunOnMain(func() {
 			if !m.quitting {
@@ -319,17 +327,23 @@ func flyoutVibrancy(theme model.ColorTheme) mygo.Vibrancy {
 	return mygo.VibrancyNone
 }
 
+// linuxTrayMenu is the menu Linux panels show for the tray icon. AppIndicator
+// has no separate flyout click, so Open and Quit live here.
+func (m *MenuBar) linuxTrayMenu() *mygo.Menu {
+	return mygo.NewMenu([]*mygo.MenuItem{
+		{Label: locales.OpenHop(), Click: func(*mygo.MenuItem, *mygo.Window) { m.showWindow() }},
+		mygo.Separator(),
+		{Label: locales.QuitHop(), Role: mygo.RoleQuit},
+	})
+}
+
 // popUpMenu is the right click's plain menu, for when the panel is not
 // wanted.
 func (m *MenuBar) popUpMenu() {
 	if m.panel != nil {
 		m.panel.Close()
 	}
-	m.tray.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
-		{Label: locales.OpenHop(), Click: func(*mygo.MenuItem, *mygo.Window) { m.showWindow() }},
-		mygo.Separator(),
-		{Label: locales.QuitHop(), Role: mygo.RoleQuit},
-	}))
+	m.tray.SetMenu(m.linuxTrayMenu())
 	defer m.tray.SetMenu(nil)
 	m.tray.PopUpMenu()
 }

@@ -802,6 +802,7 @@
       }
     }
   },
+  "tunPromptLinux": "Linux will ask for administrator permission once",
   "tunPromptMac": "macOS will ask for your administrator password once",
   "tunPromptOther": "The system will ask for administrator permission once",
   "tunPromptWindows": "Windows will show a UAC prompt once",

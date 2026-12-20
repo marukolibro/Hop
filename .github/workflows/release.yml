@@ -1,12 +1,13 @@
 name: Release
 
-# Pushing a tag v<version> builds and signs macOS (universal) and Windows (x64)
-# releases, splitting artifacts across two tracks:
+# Pushing a tag v<version> builds and signs macOS (universal), Windows (x64)
+# and Linux (amd64 and arm64) releases, splitting artifacts across two tracks:
 #
 #   1. The persistent non-latest `updates` release holds machine-consumed
 #      updater archives (.tar.gz), delta patches (.delta), and staged manifests.
 #   2. The draft `v<version>` release holds only user-facing downloads
-#      (Windows installer, SHA256SUMS, install.sh, install.ps1) so the public
+#      (Windows installer, Linux packages, SHA256SUMS, install.sh, install.ps1,
+#      install-linux.sh) so the public
 #      Releases page stays clean.
 #
 # Reviewing and publishing the draft triggers publish-updates.yml, which
@@ -59,7 +60,7 @@ jobs:
             # Bootstrap live manifests from the previous latest release so the
             # first build on this channel can still generate delta updates.
             tmp=$(mktemp -d)
-            for name in update-darwin-universal.json update-windows-amd64.json; do
+            for name in update-darwin-universal.json update-windows-amd64.json update-linux-amd64.json update-linux-arm64.json; do
               if gh release download --repo "$GITHUB_REPOSITORY" --pattern "$name" --dir "$tmp" 2>/dev/null; then
                 gh release upload "$UPDATE_CHANNEL_TAG" --repo "$GITHUB_REPOSITORY" --clobber "$tmp/$name"
               fi
@@ -242,6 +243,151 @@ jobs:
           gh release upload "$UPDATE_CHANNEL_TAG" --repo "$GITHUB_REPOSITORY" --clobber "${update_assets[@]}"
 
           draft_assets=("$installer" "$dir/SHA256SUMS" "$ps1")
+          if [ "$LEGACY_MANIFEST_BRIDGE" = "true" ]; then
+            draft_assets+=("$manifest")
+          fi
+          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber "${draft_assets[@]}"
+
+  linux-amd64:
+    name: Linux amd64
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Fetch the pinned core and geodata
+        run: scripts/fetch-mihomo.sh linux-amd64
+      - name: Build the TUN helper
+        run: scripts/build-helper.sh linux-amd64
+      - name: Test
+        run: go test ./...
+        env:
+          HOP_MIHOMO_BINARY: ${{ github.workspace }}/resources/linux-amd64/bin/mihomo
+      - name: Check the signing key is set
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: |
+          test -n "$MYGO_UPDATER_PRIVATE_KEY" || {
+            echo "::error::the MYGO_UPDATER_PRIVATE_KEY secret is not set; installed apps would not accept this release"
+            exit 1
+          }
+      - name: Build and sign
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: go tool mygo build -platform linux/amd64
+      - name: Verify artifacts and upload to update channel and draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          dir="build/linux-amd64"
+          manifest="$dir/update-linux-amd64.json"
+          archive="$dir/hop-${version}-linux-amd64.tar.gz"
+          script="$dir/install.sh"
+          deb="$dir/hop_${version}_amd64.deb"
+          rpm="$dir/hop-${version}-1.x86_64.rpm"
+
+          test -f "$archive"
+          test -f "$script"
+          test -f "$deb"
+          test -f "$rpm"
+          test "$(jq -r .version "$manifest")" = "$version"
+          test -n "$(jq -r '.signature // empty' "$manifest")"
+          expected_prefix="https://github.com/${GITHUB_REPOSITORY}/releases/download/${UPDATE_CHANNEL_TAG}/"
+          case "$(jq -r .url "$manifest")" in
+            "$expected_prefix"*) ;;
+            *) echo "::error::manifest url does not point to $expected_prefix"; exit 1 ;;
+          esac
+
+          cp "$script" "$dir/install-linux.sh"
+          staging="$dir/staging-${version}-update-linux-amd64.json"
+          cp "$manifest" "$staging"
+
+          update_assets=("$archive" "$staging")
+          shopt -s nullglob
+          for delta in "$dir"/*.delta; do
+            update_assets+=("$delta")
+          done
+          shopt -u nullglob
+
+          gh release upload "$UPDATE_CHANNEL_TAG" --repo "$GITHUB_REPOSITORY" --clobber "${update_assets[@]}"
+
+          draft_assets=("$dir/install-linux.sh" "$deb" "$rpm")
+          if [ "$LEGACY_MANIFEST_BRIDGE" = "true" ]; then
+            draft_assets+=("$manifest")
+          fi
+          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber "${draft_assets[@]}"
+
+  linux-arm64:
+    name: Linux arm64
+    needs: prepare
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Fetch the pinned core and geodata
+        run: scripts/fetch-mihomo.sh linux-arm64
+      - name: Build the TUN helper
+        run: scripts/build-helper.sh linux-arm64
+      - name: Test
+        run: go test ./...
+        env:
+          HOP_MIHOMO_BINARY: ${{ github.workspace }}/resources/linux-arm64/bin/mihomo
+      - name: Check the signing key is set
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: |
+          test -n "$MYGO_UPDATER_PRIVATE_KEY" || {
+            echo "::error::the MYGO_UPDATER_PRIVATE_KEY secret is not set; installed apps would not accept this release"
+            exit 1
+          }
+      - name: Build and sign
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: go tool mygo build -platform linux/arm64
+      - name: Verify artifacts and upload to update channel and draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          dir="build/linux-arm64"
+          manifest="$dir/update-linux-arm64.json"
+          archive="$dir/hop-${version}-linux-arm64.tar.gz"
+          deb="$dir/hop_${version}_arm64.deb"
+          rpm="$dir/hop-${version}-1.aarch64.rpm"
+
+          test -f "$archive"
+          test -f "$deb"
+          test -f "$rpm"
+          test "$(jq -r .version "$manifest")" = "$version"
+          test -n "$(jq -r '.signature // empty' "$manifest")"
+          expected_prefix="https://github.com/${GITHUB_REPOSITORY}/releases/download/${UPDATE_CHANNEL_TAG}/"
+          case "$(jq -r .url "$manifest")" in
+            "$expected_prefix"*) ;;
+            *) echo "::error::manifest url does not point to $expected_prefix"; exit 1 ;;
+          esac
+
+          staging="$dir/staging-${version}-update-linux-arm64.json"
+          cp "$manifest" "$staging"
+
+          update_assets=("$archive" "$staging")
+          shopt -s nullglob
+          for delta in "$dir"/*.delta; do
+            update_assets+=("$delta")
+          done
+          shopt -u nullglob
+
+          gh release upload "$UPDATE_CHANNEL_TAG" --repo "$GITHUB_REPOSITORY" --clobber "${update_assets[@]}"
+
+          draft_assets=("$deb" "$rpm")
           if [ "$LEGACY_MANIFEST_BRIDGE" = "true" ]; then
             draft_assets+=("$manifest")
           fi

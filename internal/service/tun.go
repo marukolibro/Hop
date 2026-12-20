@@ -38,8 +38,8 @@ type HelperControl interface {
 	StopCore(ctx context.Context) error
 }
 
-// HelperInstall installs and removes the helper's LaunchDaemon on macOS or
-// its Windows service.
+// HelperInstall installs and removes the helper's LaunchDaemon on macOS, its
+// Windows service, or its systemd unit on Linux.
 type HelperInstall interface {
 	InstalledVersion(ctx context.Context) (string, error)
 	Install(ctx context.Context, toolSource string, coreSource string, geodataDir string, uid int) error

@@ -412,6 +412,7 @@
   "tunHint": "接管全部流量，包括终端和游戏",
   "tunInstallAndOn": "安装并开启",
   "tunInstallDescription": "TUN 会接管全部流量，需要先安装 Hop 的增强组件，装好后内核由它以系统权限运行。{prompt}，之后可随时在设置里卸载。",
+  "tunPromptLinux": "系统会弹出一次管理员授权窗口",
   "tunPromptMac": "系统会请求一次管理员密码",
   "tunPromptOther": "系统会请求一次管理员授权",
   "tunPromptWindows": "系统会弹出一次 UAC 授权窗口",

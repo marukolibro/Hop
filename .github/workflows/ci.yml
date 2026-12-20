@@ -15,7 +15,7 @@ concurrency:
 jobs:
   check:
     name: Check
-    # Apple silicon, like the only platform Hop ships for; the integration
+    # Apple silicon, like the Mac Hop ships for; the integration
     # tests run the bundled core on loopback ports 17891 and 19091.
     runs-on: macos-latest
     steps:
@@ -33,10 +33,13 @@ jobs:
         run: |
           go vet ./...
           GOOS=windows GOARCH=amd64 go vet ./...
+          GOOS=linux GOARCH=amd64 go vet ./...
           go tool mygo vet .
           go tool mygo i18n check
       - name: Build for Windows
         run: GOOS=windows GOARCH=amd64 go build ./...
+      - name: Build for Linux
+        run: GOOS=linux GOARCH=amd64 go build ./...
       - name: Check the shell scripts
         run: for f in install.sh scripts/*.sh; do sh -n "$f"; done
       - name: Test
@@ -73,3 +76,22 @@ jobs:
         env:
           HOP_WINDOWS_TUN_E2E: "1"
           HOP_MIHOMO_BINARY: ${{ github.workspace }}\resources\windows-amd64\bin\mihomo.exe
+
+  linux:
+    name: Linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Fetch the pinned core and geodata
+        run: scripts/fetch-mihomo.sh linux-amd64
+      - name: Build the TUN helper
+        run: scripts/build-helper.sh linux-amd64
+      - name: Test
+        run: go test ./...
+        env:
+          HOP_MIHOMO_BINARY: ${{ github.workspace }}/resources/linux-amd64/bin/mihomo
+      - name: Build the Linux packages
+        run: go tool mygo build -platform linux/amd64

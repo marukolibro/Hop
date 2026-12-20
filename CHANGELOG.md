@@ -1,5 +1,9 @@
 # 更新日志
 
+## Unreleased
+
+- 新增：Linux 支持。原生界面、托盘菜单（打开 / 退出）、系统代理（GNOME / KDE）、TUN 增强组件（systemd + PolicyKit）、开机启动、订阅与节点、设置与应用内更新与 macOS / Windows 对齐；国旗在 Linux 上与 Windows 一样使用图片。Linux 托盘由 AppIndicator 显示菜单，没有 macOS / Windows 那种贴着图标的浮窗。GNOME 托盘需要 AppIndicator 扩展。Linux 没有窗口毛玻璃材质。
+
 ## 0.6.12
 
 - 维护：新增架构分层、设计规范、依赖版本与安全边界自动化守护测试，并在 CI 中加入多语言完整性检查

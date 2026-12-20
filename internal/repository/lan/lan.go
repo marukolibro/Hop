@@ -101,7 +101,7 @@ type Interface struct {
 // virtualPrefixes start the names of interfaces that are no network a phone
 // shares with this computer: tunnels, Apple's peer-to-peer links, virtual
 // machine and container bridges.
-var virtualPrefixes = []string{"utun", "awdl", "llw", "bridge", "vmnet", "docker", "veth", "br-", "vEthernet", "ZeroTier", "Tailscale", "tailscale"}
+var virtualPrefixes = []string{"utun", "tun", "tap", "wg", "Meta", "meta", "mihomo", "awdl", "llw", "bridge", "vmnet", "docker", "veth", "br-", "vEthernet", "ZeroTier", "Tailscale", "tailscale"}
 
 // Addresses lists the private IPv4 addresses of this computer on the networks
 // other devices can share: the ones a router hands out, such as 192.168.1.5.

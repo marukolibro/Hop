@@ -1,4 +1,4 @@
-//go:build windows
+//go:build windows || linux
 
 package handler
 
@@ -26,8 +26,8 @@ var flagAssets embed.FS
 // flagAssetsVersion is the Twemoji release the pictures in flags come from:
 // jdecked/twemoji v17.0.3. Its graphics are CC BY 4.0, as flags/LICENSE-GRAPHICS
 // says, and its subdivision tag flags are left out: only the two letters of a
-// country's code are here. Windows draws no flag glyph, so Hop draws these
-// pictures and, where one is missing, the country's code.
+// country's code are here. Windows and Linux draw no flag glyph, so Hop draws
+// these pictures and, where one is missing, the country's code.
 const flagAssetsVersion = "v17.0.3"
 
 // flagTextScale is how much wider a flag picture stands than the size of the

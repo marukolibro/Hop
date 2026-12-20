@@ -7,7 +7,7 @@
 # unpacks: it never starts the core and touches nothing outside this
 # repository.
 #
-# usage: scripts/fetch-mihomo.sh darwin-arm64 | darwin-amd64 | windows-amd64
+# usage: scripts/fetch-mihomo.sh darwin-arm64 | darwin-amd64 | windows-amd64 | linux-amd64 | linux-arm64
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -15,7 +15,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 . "$root/mihomo.version"
 
 if [ "$#" -ne 1 ]; then
-	echo "usage: $0 darwin-arm64 | darwin-amd64 | windows-amd64" >&2
+	echo "usage: $0 darwin-arm64 | darwin-amd64 | windows-amd64 | linux-amd64 | linux-arm64" >&2
 	exit 2
 fi
 platform=$1
@@ -36,8 +36,18 @@ windows-amd64)
 	want=$MIHOMO_SHA256_WINDOWS_AMD64
 	binary=mihomo.exe
 	;;
+linux-amd64)
+	asset="mihomo-linux-amd64-compatible-$MIHOMO_VERSION.gz"
+	want=$MIHOMO_SHA256_LINUX_AMD64
+	binary=mihomo
+	;;
+linux-arm64)
+	asset="mihomo-linux-arm64-$MIHOMO_VERSION.gz"
+	want=$MIHOMO_SHA256_LINUX_ARM64
+	binary=mihomo
+	;;
 *)
-	echo "unsupported platform: $platform (want darwin-arm64, darwin-amd64 or windows-amd64)" >&2
+	echo "unsupported platform: $platform (want darwin-arm64, darwin-amd64, windows-amd64, linux-amd64 or linux-arm64)" >&2
 	exit 2
 	;;
 esac
@@ -70,7 +80,9 @@ fetch_pinned() {
 		exit 1
 	fi
 	mkdir -p "${out%/*}"
-	mv "$work/$name" "$out"
+	if [ "$work/$name" != "$out" ]; then
+		mv "$work/$name" "$out"
+	fi
 }
 
 # unpack_zip extracts archive into outdir: prefer unzip when present, then fall

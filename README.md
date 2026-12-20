@@ -5,7 +5,7 @@
 <h1 align="center">Hop</h1>
 
 <p align="center">
-  轻量、安静的 macOS / Windows 原生代理客户端，基于 <a href="https://github.com/MetaCubeX/mihomo">mihomo</a> 内核与 <a href="https://github.com/egoist/mygo">MyGo</a> 原生绘制，无 webview。
+  轻量、安静的 macOS / Windows / Linux 原生代理客户端，基于 <a href="https://github.com/MetaCubeX/mihomo">mihomo</a> 内核与 <a href="https://github.com/egoist/mygo">MyGo</a> 原生绘制，无 webview。
 </p>
 
 <p align="center">
@@ -17,7 +17,7 @@
   <a href="https://github.com/marukolibro/Hop/actions/workflows/ci.yml"><img src="https://github.com/marukolibro/Hop/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/marukolibro/Hop" alt="License: GPL-3.0"></a>
   <a href="go.mod"><img src="https://img.shields.io/github/go-mod/go-version/marukolibro/Hop?logo=go&logoColor=white" alt="Go version"></a>
-  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey" alt="平台: macOS 与 Windows">
+  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey" alt="平台: macOS、Windows 与 Linux">
   <a href="https://github.com/MetaCubeX/mihomo"><img src="https://img.shields.io/badge/core-mihomo-6f42c1" alt="Core: mihomo"></a>
   <a href="https://github.com/egoist/mygo"><img src="https://img.shields.io/badge/UI-MyGo-ff69b4" alt="UI: MyGo"></a>
   <a href="https://awesomemygo.dev/apps/hop"><img src="https://awesomemygo.dev/badge.svg" alt="Listed on Awesome MyGo"></a>
@@ -41,7 +41,7 @@
 
 ---
 
-Hop 是一个专注日常使用体验的 [mihomo](https://github.com/MetaCubeX/mihomo)（Clash.Meta）桌面客户端。整个界面用 Go 和 [MyGo](https://github.com/egoist/mygo) 原生渲染，不打包浏览器内核，启动快、占用低，macOS 与 Windows 共享同一套实现。Hop 本身不提供任何节点服务，你需要自带订阅或配置。
+Hop 是一个专注日常使用体验的 [mihomo](https://github.com/MetaCubeX/mihomo)（Clash.Meta）桌面客户端。整个界面用 Go 和 [MyGo](https://github.com/egoist/mygo) 原生渲染，不打包浏览器内核，启动快、占用低，macOS、Windows 与 Linux 共享同一套实现。Hop 本身不提供任何节点服务，你需要自带订阅或配置。
 
 > 界面内置**简体中文**与 **English**，默认跟随系统语言，可在 **设置 → 语言** 中即时切换。
 
@@ -51,8 +51,7 @@ Hop 是一个专注日常使用体验的 [mihomo](https://github.com/MetaCubeX/m
 | --- | --- | --- |
 | **macOS** | Apple Silicon / Intel（通用应用） | 终端执行下方脚本 |
 | **Windows** | Windows 10 / 11 x64（毛玻璃需 Win11 22H2+） | PowerShell 脚本，或从 [Releases](https://github.com/marukolibro/Hop/releases/latest) 下载安装包 |
-
-> 暂不支持 Linux。
+| **Linux** | x64 / arm64，GTK 4.14+（托盘需 StatusNotifier / AppIndicator） | 终端执行下方脚本，或安装 `.deb` / `.rpm` |
 
 ### macOS
 
@@ -71,6 +70,14 @@ irm https://github.com/marukolibro/Hop/releases/latest/download/install.ps1 | ie
 ```
 
 脚本会校验 `SHA256SUMS` 并以当前用户静默安装（无需管理员权限）。也可手动下载 [最新 Release](https://github.com/marukolibro/Hop/releases/latest) 中的 `hop-setup-<version>-amd64.exe`；首次运行若触发 SmartScreen 提示，点击 **更多信息 → 仍要运行**。
+
+### Linux
+
+```sh
+curl -fsSL https://github.com/marukolibro/Hop/releases/latest/download/install-linux.sh | sh
+```
+
+脚本会校验文件大小与 Ed25519 签名，并把 Hop 安装到当前用户目录（无需 `sudo`）。需要 GTK 4.14 或更高版本。也可从 [最新 Release](https://github.com/marukolibro/Hop/releases/latest) 下载 `.deb` 或 `.rpm`。GNOME 显示托盘图标需要 AppIndicator 扩展（Ubuntu 已预装）。
 
 安装后，Hop 支持在应用内通过自身代理检查并安装带签名的版本更新。
 
@@ -160,7 +167,7 @@ irm https://github.com/marukolibro/Hop/releases/latest/download/install.ps1 | ie
 - **局域网共享**：在 **设置 → 代理 → 允许局域网设备使用** 开启后，同局域网设备可使用本机 HTTP / SOCKS5 代理（默认开启随机账号密码，仅允许私有网段访问）。
 - **全局快捷键**（默认关闭，可在 **设置 → 启动与菜单栏** 开启）：
 
-| 功能 | macOS | Windows |
+| 功能 | macOS | Windows / Linux |
 | --- | --- | --- |
 | 显示 / 隐藏主窗口 | `⌘⌥H` | `Ctrl+Alt+H` |
 | 开关系统代理 | `⌘⌥P` | `Ctrl+Alt+P` |
@@ -255,15 +262,15 @@ Hop（MyGo 原生界面）── REST / WebSocket ──▶ mihomo 内核（127.
 | 混合代理（HTTP + SOCKS5） | `127.0.0.1:17890` | `127.0.0.1:17892` |
 | 内核控制接口 | `127.0.0.1:19090` | `127.0.0.1:19092` |
 | 内核 DNS（按需启用） | `127.0.0.1:17853` | `127.0.0.1:17855` |
-| 数据目录（权限 `0600`） | macOS: `~/Library/Application Support/hop/`<br>Windows: `%AppData%\hop` | `hop-dev`（与正式版隔离，不连接增强组件） |
+| 数据目录（权限 `0600`） | macOS: `~/Library/Application Support/hop/`<br>Windows: `%AppData%\hop`<br>Linux: `~/.config/hop/` | `hop-dev`（与正式版隔离，不连接增强组件） |
 
 ### 本地运行与测试
 
 需要 **Go 1.27.3** 或更高版本：
 
 ```sh
-scripts/fetch-mihomo.sh darwin-arm64   # 拉取固定版本内核与 GeoData（校验哈希）
-scripts/build-helper.sh darwin-arm64   # 构建 TUN 增强组件
+scripts/fetch-mihomo.sh linux-amd64    # 拉取固定版本内核与 GeoData（校验哈希）；macOS 用 darwin-arm64
+scripts/build-helper.sh linux-amd64    # 构建 TUN 增强组件
 
 go tool mygo dev                       # 开发模式运行（保存自动热重载）
 go vet ./... && go tool mygo vet .

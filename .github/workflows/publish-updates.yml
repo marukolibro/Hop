@@ -45,7 +45,7 @@ jobs:
           work=$(mktemp -d)
           manifests=()
           staging_names=()
-          for target in darwin-universal windows-amd64; do
+          for target in darwin-universal windows-amd64 linux-amd64 linux-arm64; do
             staged="staging-${version}-update-${target}.json"
             live="update-${target}.json"
             gh release download "$UPDATE_CHANNEL_TAG" --repo "$GITHUB_REPOSITORY" \
@@ -74,6 +74,8 @@ jobs:
           {
             echo "update-darwin-universal.json"
             echo "update-windows-amd64.json"
+            echo "update-linux-amd64.json"
+            echo "update-linux-arm64.json"
             for m in "${manifests[@]}"; do
               jq -r '
                 [.url, (.deltas // [] | .[].url), (.previous // [] | .[].url)]

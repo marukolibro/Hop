@@ -35,7 +35,7 @@ func seedGeodata(t *testing.T, h *harness) {
 	t.Helper()
 	src := filepath.Join("..", "..", "resources", "geodata")
 	if _, err := os.Stat(filepath.Join(src, "GeoSite.dat")); err != nil {
-		t.Fatalf("no bundled geodata (run scripts/fetch-mihomo.sh darwin-arm64): %v", err)
+		t.Fatalf("no bundled geodata (run scripts/fetch-mihomo.sh for this platform): %v", err)
 	}
 	for _, dir := range []string{h.cfg.HomeDir, filepath.Join(h.cfg.AppDir, "validate")} {
 		if err := mihomo.SeedGeodata(src, dir); err != nil {

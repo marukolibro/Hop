@@ -42,7 +42,7 @@ type RuntimeSettings struct {
 // TunDevice is the interface name Hop's TUN claims. It is fixed, so the
 // routes Hop's own TUN adds are recognisable against any other client's
 // (darwin accepts utun followed by a number, which the pinned core's tun
-// stack requires).
+// stack requires; Linux and Windows accept the same name).
 const TunDevice = "utun199"
 
 // subscriptionSections are the only top-level keys taken from a

@@ -5,6 +5,7 @@ mygo_windows_*.syso
 # The mihomo core and geodata, fetched by scripts/fetch-mihomo.sh.
 /resources/darwin-*/
 /resources/windows-*/
+/resources/linux-*/
 /resources/geodata/
 
 # Third-party agent skills installed for local use.

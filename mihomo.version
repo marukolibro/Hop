@@ -8,6 +8,9 @@ MIHOMO_SHA256_DARWIN_ARM64=060b64b0f2c9a310831db0fe4adb2878de67bfa606c311813c1f1
 MIHOMO_SHA256_DARWIN_AMD64=eefe967b74312f70b64efa0dfa54929d00c7af8e94416e1b12df09863a40f35b
 # The "compatible" build runs on CPUs without AVX2.
 MIHOMO_SHA256_WINDOWS_AMD64=7aaf636a4f2172dcd8ec34ac4f52797b059195e5afd6409508c963e545f8864d
+# Linux amd64 uses the compatible build, which runs on CPUs without AVX2.
+MIHOMO_SHA256_LINUX_AMD64=386508bfb1c72c43b6a0eda73708ecdce82546581b0ebcb16366c53757c622b6
+MIHOMO_SHA256_LINUX_ARM64=ba408b317080ee265c46cb923a50018c1b82cbd708551cdd46a1e3e307396187
 
 # Geodata the generated configs can need: the files the core itself
 # downloads by default (its geox-url, verified against the pinned core

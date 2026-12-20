@@ -19,7 +19,7 @@ import (
 // TestCoreCrashRestart kills the core Hop itself started, by the pid Hop
 // recorded for it, and expects the runner to bring a core back by itself.
 func TestCoreCrashRestart(t *testing.T) {
-	if runtime.GOOS != "darwin" {
+	if runtime.GOOS == "windows" {
 		t.Skip("the core of this test is killed the unix way")
 	}
 	binary := os.Getenv("HOP_MIHOMO_BINARY")

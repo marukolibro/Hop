@@ -6,7 +6,7 @@
 # helper is stamped with the bundled core's release from mihomo.version: it
 # installs no older core.
 #
-# usage: scripts/build-helper.sh darwin-arm64 | darwin-amd64 | windows-amd64
+# usage: scripts/build-helper.sh darwin-arm64 | darwin-amd64 | windows-amd64 | linux-amd64 | linux-arm64
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -14,7 +14,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 . "$root/mihomo.version"
 
 if [ "$#" -ne 1 ]; then
-	echo "usage: $0 darwin-arm64 | darwin-amd64 | windows-amd64" >&2
+	echo "usage: $0 darwin-arm64 | darwin-amd64 | windows-amd64 | linux-amd64 | linux-arm64" >&2
 	exit 2
 fi
 platform=$1
@@ -23,8 +23,10 @@ case "$platform" in
 darwin-arm64) goos=darwin; goarch=arm64; name=hop-helper ;;
 darwin-amd64) goos=darwin; goarch=amd64; name=hop-helper ;;
 windows-amd64) goos=windows; goarch=amd64; name=hop-helper.exe ;;
+linux-amd64) goos=linux; goarch=amd64; name=hop-helper ;;
+linux-arm64) goos=linux; goarch=arm64; name=hop-helper ;;
 *)
-	echo "usage: $0 darwin-arm64 | darwin-amd64 | windows-amd64" >&2
+	echo "usage: $0 darwin-arm64 | darwin-amd64 | windows-amd64 | linux-amd64 | linux-arm64" >&2
 	exit 2
 	;;
 esac

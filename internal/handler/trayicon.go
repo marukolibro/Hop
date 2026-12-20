@@ -8,6 +8,7 @@ import (
 	"image/draw"
 	"image/png"
 	"math"
+	"runtime"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -154,6 +155,18 @@ func trayVisualFor(state trayState, dark bool) trayVisual {
 			alpha: 1, speedInk: speedInk,
 		}
 	default:
+		// Linux AppIndicator does not tint a template icon, and many panels
+		// are dark even when the desktop reports a light scheme. A blue mark
+		// stays visible on both light and dark trays.
+		if runtime.GOOS == "linux" {
+			return trayVisual{
+				from:       color.RGBA{R: 0x4D, G: 0xA6, B: 0xFF, A: 0xFF},
+				to:         color.RGBA{R: 0x38, G: 0xE0, B: 0xF5, A: 0xFF},
+				alpha:      1,
+				hollowBall: true,
+				speedInk:   speedInk,
+			}
+		}
 		return trayVisual{
 			from:       color.RGBA{A: 0xFF},
 			to:         color.RGBA{A: 0xFF},

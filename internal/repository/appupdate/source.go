@@ -35,7 +35,7 @@ var ErrPrereleases = errors.New("hop offers no prereleases")
 
 // ManifestURL is the manifest of the latest release for goos and goarch, as
 // `mygo build` names it for the platforms the release workflow builds: one
-// universal app on macOS, and amd64 on Windows.
+// universal app on macOS, amd64 on Windows, and amd64 or arm64 on Linux.
 func ManifestURL(goos string, goarch string) (string, error) {
 	var target string
 	switch {
@@ -43,6 +43,8 @@ func ManifestURL(goos string, goarch string) (string, error) {
 		target = "darwin-universal"
 	case goos == "windows" && goarch == "amd64":
 		target = "windows-amd64"
+	case goos == "linux" && (goarch == "amd64" || goarch == "arm64"):
+		target = "linux-" + goarch
 	default:
 		return "", fmt.Errorf("%w (os=%s arch=%s)", ErrNoRelease, goos, goarch)
 	}
