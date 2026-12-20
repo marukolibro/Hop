@@ -94,4 +94,20 @@ jobs:
         env:
           HOP_MIHOMO_BINARY: ${{ github.workspace }}/resources/linux-amd64/bin/mihomo
       - name: Build the Linux packages
-        run: go tool mygo build -platform linux/amd64
+        # Linux archives are what install.sh installs, so mygo build signs
+        # them. CI has no production updater key: a throwaway pair lets the
+        # job still produce the tarball, deb, rpm and install script.
+        run: |
+          set -euo pipefail
+          keys="$(mktemp -d)"
+          go tool mygo keygen -o "$keys"
+          python3 -c 'import json,sys; path="mygo.json"; data=json.load(open(path)); data["updates"]["publicKey"]=open(sys.argv[1]).read().strip(); json.dump(data, open(path,"w"), indent=2); open(path,"a").write("\n")' "$keys/mygo-update.pub"
+          export MYGO_UPDATER_PRIVATE_KEY="$(cat "$keys/mygo-update.key")"
+          go tool mygo build -platform linux/amd64
+          version="$(python3 -c 'import json; print(json.load(open("mygo.json"))["version"])')"
+          test -x build/linux-amd64/hop
+          test -f "build/linux-amd64/hop-${version}-linux-amd64.tar.gz"
+          test -f "build/linux-amd64/hop_${version}_amd64.deb"
+          test -f "build/linux-amd64/hop-${version}-1.x86_64.rpm"
+          test -f build/linux-amd64/install.sh
+          test -f build/linux-amd64/PKGBUILD
