@@ -21,9 +21,9 @@
     "webview": false,
     "command": "hop",
     "depends": {
-      "deb": ["pkexec"],
-      "rpm": ["polkit"],
-      "arch": ["polkit"]
+      "deb": ["pkexec", "libayatana-appindicator3-1"],
+      "rpm": ["polkit", "libayatana-appindicator-gtk3"],
+      "arch": ["polkit", "libayatana-appindicator"]
     }
   }
 }
