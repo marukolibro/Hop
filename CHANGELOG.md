@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.6.14
+
+- 改进：Windows 开启局域网共享时自动检测本地防火墙入站规则冲突（含移动热点公用网络），在被拦截的共享地址旁标注提示，并给出仅放行当前网卡、子网和代理端口的 PowerShell 命令与重新检测入口（感谢 @guanxiang1307）
+- 改进：开启局域网代理认证后，在认证开关旁提供可复制的 `http://neverssl.com/`，方便其他设备在认证弹窗未出现、消失或反复弹出时手动触发登录（感谢 @guanxiang1307）
+
 ## 0.6.13
 
 - 新增：Linux 支持。原生界面、托盘菜单（打开 / 退出）、系统代理（GNOME / KDE）、TUN 增强组件（systemd + PolicyKit）、开机启动、订阅与节点、设置与应用内更新与 macOS / Windows 对齐；国旗在 Linux 上与 Windows 一样使用图片。Linux 托盘由 AppIndicator 显示菜单，没有 macOS / Windows 那种贴着图标的浮窗。GNOME 托盘需要 AppIndicator 扩展。Linux 没有窗口毛玻璃材质。
