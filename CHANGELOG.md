@@ -2,7 +2,10 @@
 
 ## Unreleased
 
+## 0.6.13
+
 - 新增：Linux 支持。原生界面、托盘菜单（打开 / 退出）、系统代理（GNOME / KDE）、TUN 增强组件（systemd + PolicyKit）、开机启动、订阅与节点、设置与应用内更新与 macOS / Windows 对齐；国旗在 Linux 上与 Windows 一样使用图片。Linux 托盘由 AppIndicator 显示菜单，没有 macOS / Windows 那种贴着图标的浮窗。GNOME 托盘需要 AppIndicator 扩展。Linux 没有窗口毛玻璃材质。
+- 修复：Linux 安装包现在依赖 Ayatana AppIndicator 库，避免干净系统上安装后因缺少托盘库而无法启动。
 
 ## 0.6.12
 
