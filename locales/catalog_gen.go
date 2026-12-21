@@ -1654,6 +1654,116 @@ func (msgs Messages) LanAllow() string {
 	return Catalog.Format(msgs.locale, "lanAllow", nil)
 }
 
+// LanAuthTrigger says "Auth trigger URL"
+// in the language the app shows.
+func LanAuthTrigger() string { return In(i18n.Locale()).LanAuthTrigger() }
+
+// LanAuthTrigger says "Auth trigger URL"
+// in the language of msgs.
+func (msgs Messages) LanAuthTrigger() string {
+	return Catalog.Format(msgs.locale, "lanAuthTrigger", nil)
+}
+
+// LanAuthTriggerNote says "If the proxy sign-in prompt doesn't appear, disappears, or pops up repeatedly on the other device, open this address …"
+// in the language the app shows.
+func LanAuthTriggerNote() string { return In(i18n.Locale()).LanAuthTriggerNote() }
+
+// LanAuthTriggerNote says "If the proxy sign-in prompt doesn't appear, disappears, or pops up repeatedly on the other device, open this address …"
+// in the language of msgs.
+func (msgs Messages) LanAuthTriggerNote() string {
+	return Catalog.Format(msgs.locale, "lanAuthTriggerNote", nil)
+}
+
+// LanFirewallBlockAllGuide says "Turn off “Block all incoming connections” for the {profile} profile in Windows Firewall, or switch this adapter t…"
+// in the language the app shows.
+func LanFirewallBlockAllGuide(profile string, iface string, subnet string, port string) string {
+	return In(i18n.Locale()).LanFirewallBlockAllGuide(profile, iface, subnet, port)
+}
+
+// LanFirewallBlockAllGuide says "Turn off “Block all incoming connections” for the {profile} profile in Windows Firewall, or switch this adapter t…"
+// in the language of msgs.
+func (msgs Messages) LanFirewallBlockAllGuide(profile string, iface string, subnet string, port string) string {
+	return Catalog.Format(msgs.locale, "lanFirewallBlockAllGuide", map[string]any{"profile": profile, "iface": iface, "subnet": subnet, "port": port})
+}
+
+// LanFirewallBlockAllInbound says "Windows Firewall is blocking all incoming connections on {address} ({iface}, {profile} profile)."
+// in the language the app shows.
+func LanFirewallBlockAllInbound(address string, iface string, profile string) string {
+	return In(i18n.Locale()).LanFirewallBlockAllInbound(address, iface, profile)
+}
+
+// LanFirewallBlockAllInbound says "Windows Firewall is blocking all incoming connections on {address} ({iface}, {profile} profile)."
+// in the language of msgs.
+func (msgs Messages) LanFirewallBlockAllInbound(address string, iface string, profile string) string {
+	return Catalog.Format(msgs.locale, "lanFirewallBlockAllInbound", map[string]any{"address": address, "iface": iface, "profile": profile})
+}
+
+// LanFirewallBlockedBadge says "Blocked by firewall"
+// in the language the app shows.
+func LanFirewallBlockedBadge() string { return In(i18n.Locale()).LanFirewallBlockedBadge() }
+
+// LanFirewallBlockedBadge says "Blocked by firewall"
+// in the language of msgs.
+func (msgs Messages) LanFirewallBlockedBadge() string {
+	return Catalog.Format(msgs.locale, "lanFirewallBlockedBadge", nil)
+}
+
+// LanFirewallBlockedByRule says "Windows Firewall blocks TCP {port} on {address} ({iface}, {profile} profile)."
+// in the language the app shows.
+func LanFirewallBlockedByRule(port string, address string, iface string, profile string) string {
+	return In(i18n.Locale()).LanFirewallBlockedByRule(port, address, iface, profile)
+}
+
+// LanFirewallBlockedByRule says "Windows Firewall blocks TCP {port} on {address} ({iface}, {profile} profile)."
+// in the language of msgs.
+func (msgs Messages) LanFirewallBlockedByRule(port string, address string, iface string, profile string) string {
+	return Catalog.Format(msgs.locale, "lanFirewallBlockedByRule", map[string]any{"port": port, "address": address, "iface": iface, "profile": profile})
+}
+
+// LanFirewallBlockingRules says "Conflicting rule: {rules}"
+// in the language the app shows.
+func LanFirewallBlockingRules(rules string) string {
+	return In(i18n.Locale()).LanFirewallBlockingRules(rules)
+}
+
+// LanFirewallBlockingRules says "Conflicting rule: {rules}"
+// in the language of msgs.
+func (msgs Messages) LanFirewallBlockingRules(rules string) string {
+	return Catalog.Format(msgs.locale, "lanFirewallBlockingRules", map[string]any{"rules": rules})
+}
+
+// LanFirewallCommandCopied says "Copied PowerShell command"
+// in the language the app shows.
+func LanFirewallCommandCopied() string { return In(i18n.Locale()).LanFirewallCommandCopied() }
+
+// LanFirewallCommandCopied says "Copied PowerShell command"
+// in the language of msgs.
+func (msgs Messages) LanFirewallCommandCopied() string {
+	return Catalog.Format(msgs.locale, "lanFirewallCommandCopied", nil)
+}
+
+// LanFirewallCopyCommand says "Copy PowerShell command"
+// in the language the app shows.
+func LanFirewallCopyCommand() string { return In(i18n.Locale()).LanFirewallCopyCommand() }
+
+// LanFirewallCopyCommand says "Copy PowerShell command"
+// in the language of msgs.
+func (msgs Messages) LanFirewallCopyCommand() string {
+	return Catalog.Format(msgs.locale, "lanFirewallCopyCommand", nil)
+}
+
+// LanFirewallDefaultBlock says "Windows Firewall blocks inbound TCP {port} by default on {address} ({iface}, {profile} profile)."
+// in the language the app shows.
+func LanFirewallDefaultBlock(port string, address string, iface string, profile string) string {
+	return In(i18n.Locale()).LanFirewallDefaultBlock(port, address, iface, profile)
+}
+
+// LanFirewallDefaultBlock says "Windows Firewall blocks inbound TCP {port} by default on {address} ({iface}, {profile} profile)."
+// in the language of msgs.
+func (msgs Messages) LanFirewallDefaultBlock(port string, address string, iface string, profile string) string {
+	return Catalog.Format(msgs.locale, "lanFirewallDefaultBlock", map[string]any{"port": port, "address": address, "iface": iface, "profile": profile})
+}
+
 // LanFirewallNote says "The first time you turn this on, the system may ask whether to allow incoming connections. Choose Allow. Only connect…"
 // in the language the app shows.
 func LanFirewallNote() string { return In(i18n.Locale()).LanFirewallNote() }
@@ -1662,6 +1772,58 @@ func LanFirewallNote() string { return In(i18n.Locale()).LanFirewallNote() }
 // in the language of msgs.
 func (msgs Messages) LanFirewallNote() string {
 	return Catalog.Format(msgs.locale, "lanFirewallNote", nil)
+}
+
+// LanFirewallProfileDomain says "Domain"
+// in the language the app shows.
+func LanFirewallProfileDomain() string { return In(i18n.Locale()).LanFirewallProfileDomain() }
+
+// LanFirewallProfileDomain says "Domain"
+// in the language of msgs.
+func (msgs Messages) LanFirewallProfileDomain() string {
+	return Catalog.Format(msgs.locale, "lanFirewallProfileDomain", nil)
+}
+
+// LanFirewallProfilePrivate says "Private"
+// in the language the app shows.
+func LanFirewallProfilePrivate() string { return In(i18n.Locale()).LanFirewallProfilePrivate() }
+
+// LanFirewallProfilePrivate says "Private"
+// in the language of msgs.
+func (msgs Messages) LanFirewallProfilePrivate() string {
+	return Catalog.Format(msgs.locale, "lanFirewallProfilePrivate", nil)
+}
+
+// LanFirewallProfilePublic says "Public"
+// in the language the app shows.
+func LanFirewallProfilePublic() string { return In(i18n.Locale()).LanFirewallProfilePublic() }
+
+// LanFirewallProfilePublic says "Public"
+// in the language of msgs.
+func (msgs Messages) LanFirewallProfilePublic() string {
+	return Catalog.Format(msgs.locale, "lanFirewallProfilePublic", nil)
+}
+
+// LanFirewallRecheck says "Recheck"
+// in the language the app shows.
+func LanFirewallRecheck() string { return In(i18n.Locale()).LanFirewallRecheck() }
+
+// LanFirewallRecheck says "Recheck"
+// in the language of msgs.
+func (msgs Messages) LanFirewallRecheck() string {
+	return Catalog.Format(msgs.locale, "lanFirewallRecheck", nil)
+}
+
+// LanFirewallScopedGuide says "Allow only adapter {iface}, subnet {subnet}, and TCP port {port} on the {profile} profile. Run this command in PowerS…"
+// in the language the app shows.
+func LanFirewallScopedGuide(iface string, subnet string, port string, profile string) string {
+	return In(i18n.Locale()).LanFirewallScopedGuide(iface, subnet, port, profile)
+}
+
+// LanFirewallScopedGuide says "Allow only adapter {iface}, subnet {subnet}, and TCP port {port} on the {profile} profile. Run this command in PowerS…"
+// in the language of msgs.
+func (msgs Messages) LanFirewallScopedGuide(iface string, subnet string, port string, profile string) string {
+	return Catalog.Format(msgs.locale, "lanFirewallScopedGuide", map[string]any{"iface": iface, "subnet": subnet, "port": port, "profile": profile})
 }
 
 // LanIntro says "Let phones and computers on the same network get online through this computer"

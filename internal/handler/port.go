@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"hop/internal/model"
 	"hop/internal/service"
 	"hop/locales"
 )
@@ -46,11 +47,23 @@ func (d *Dashboard) beginPort() {
 	go func() {
 		err := d.services.Port.Change(ctx, port)
 		status, statusErr := d.services.SystemProxy.Status(ctx)
+		var (
+			readLAN   bool
+			lanStatus model.LANStatus
+			lanErr    error
+		)
+		if err == nil && d.services.LAN != nil {
+			readLAN = true
+			lanStatus, lanErr = d.services.LAN.Recheck(ctx)
+		}
 		win.Update(func() {
 			p.busy = false
 			p.input = strconv.Itoa(d.services.Port.Current())
 			if statusErr == nil {
 				d.applyProxyStatus(status, nil)
+			}
+			if readLAN {
+				d.applyLANStatus(lanStatus, lanErr)
 			}
 			if err != nil {
 				d.fail(actionPort, err)

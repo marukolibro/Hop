@@ -86,7 +86,8 @@ type ExitIPService interface {
 
 // LANService lets other devices on the network use the proxy port.
 type LANService interface {
-	Status() (model.LANStatus, error)
+	Status(ctx context.Context) (model.LANStatus, error)
+	Recheck(ctx context.Context) (model.LANStatus, error)
 	Apply(ctx context.Context, enabled bool, requireAccount bool) error
 	ResetAccount(ctx context.Context) error
 }
@@ -829,7 +830,7 @@ func (d *Dashboard) Start(ctx context.Context, win Updater) {
 	go d.loadCore(ctx, win)
 	go d.startSystemProxy(ctx, win, d.settings.settings.SystemProxy)
 	go d.startTun(ctx, win)
-	go d.readLAN(win)
+	go d.readLAN(ctx, win)
 	go d.watchNetState(ctx, win)
 	go d.watchServicesRefresh(ctx, win)
 	d.openAtLogin = d.services.LoginItem.OpenAtLogin()

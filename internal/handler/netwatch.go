@@ -57,7 +57,7 @@ func (d *Dashboard) watchNetState(ctx context.Context, win Updater) {
 		)
 		if d.services.LAN != nil && d.winVisible.Load() && d.uiPage.Load() == pageSettings {
 			readLAN = true
-			lanStatus, lanErr = d.services.LAN.Status()
+			lanStatus, lanErr = d.services.LAN.Status(ctx)
 		}
 
 		proxyChanged := proxyErr == nil && (!hasProxy || proxy != lastProxy)
@@ -95,7 +95,22 @@ func (d *Dashboard) netStateInterval() time.Duration {
 }
 
 func lanStatusEqual(a, b model.LANStatus) bool {
-	return a.Enabled == b.Enabled && a.Account == b.Account && slices.Equal(a.Addresses, b.Addresses)
+	return a.Enabled == b.Enabled &&
+		a.Account == b.Account &&
+		slices.Equal(a.Addresses, b.Addresses) &&
+		slices.EqualFunc(a.FirewallConflicts, b.FirewallConflicts, lanFirewallConflictEqual)
+}
+
+func lanFirewallConflictEqual(a, b model.LANFirewallConflict) bool {
+	return a.Address == b.Address &&
+		a.Interface == b.Interface &&
+		a.Subnet == b.Subnet &&
+		a.Profile == b.Profile &&
+		a.Port == b.Port &&
+		a.Program == b.Program &&
+		a.Reason == b.Reason &&
+		a.AllowCommand == b.AllowCommand &&
+		slices.Equal(a.BlockingRules, b.BlockingRules)
 }
 
 // applyNetState shows what one read found, leaving any pill whose change is

@@ -89,13 +89,19 @@ type Source struct{}
 // Addresses lists them, see Addresses.
 func (Source) Addresses() ([]netip.Addr, error) { return Addresses() }
 
+// Endpoints lists the private IPv4 endpoints of usable, non-virtual interfaces.
+func (Source) Endpoints() ([]model.LANEndpoint, error) { return Endpoints() }
+
 // Interface is one network interface as the address search reads it.
 type Interface struct {
-	Name string
+	Index int
+	Name  string
 	// Usable says the interface is up, is no loopback and is no
 	// point-to-point link.
 	Usable    bool
 	Addresses []netip.Addr
+	// Prefixes holds the IPv4 address prefixes reported for the interface.
+	Prefixes []netip.Prefix
 }
 
 // virtualPrefixes start the names of interfaces that are no network a phone
@@ -106,6 +112,24 @@ var virtualPrefixes = []string{"utun", "tun", "tap", "wg", "Meta", "meta", "miho
 // Addresses lists the private IPv4 addresses of this computer on the networks
 // other devices can share: the ones a router hands out, such as 192.168.1.5.
 func Addresses() ([]netip.Addr, error) {
+	ifaces, err := readInterfaces()
+	if err != nil {
+		return nil, err
+	}
+	return PrivateIPv4(ifaces), nil
+}
+
+// Endpoints lists the private IPv4 endpoints (interface index, name, address,
+// and masked subnet) of this computer on the networks other devices can share.
+func Endpoints() ([]model.LANEndpoint, error) {
+	ifaces, err := readInterfaces()
+	if err != nil {
+		return nil, err
+	}
+	return PrivateIPv4Endpoints(ifaces), nil
+}
+
+func readInterfaces() ([]Interface, error) {
 	ifaces, err := net.Interfaces()
 	if err != nil {
 		return nil, fmt.Errorf("list the network interfaces: %w", err)
@@ -117,34 +141,70 @@ func Addresses() ([]netip.Addr, error) {
 			return nil, fmt.Errorf("list the addresses of interface %q: %w", iface.Name, err)
 		}
 		entry := Interface{
+			Index:  iface.Index,
 			Name:   iface.Name,
 			Usable: iface.Flags&net.FlagUp != 0 && iface.Flags&net.FlagLoopback == 0 && iface.Flags&net.FlagPointToPoint == 0,
 		}
 		for _, addr := range addrs {
 			if ipNet, ok := addr.(*net.IPNet); ok {
 				if parsed, ok := netip.AddrFromSlice(ipNet.IP); ok {
-					entry.Addresses = append(entry.Addresses, parsed.Unmap())
+					unmapped := parsed.Unmap()
+					entry.Addresses = append(entry.Addresses, unmapped)
+					if ones, bits := ipNet.Mask.Size(); bits == 32 && unmapped.Is4() {
+						entry.Prefixes = append(entry.Prefixes, netip.PrefixFrom(unmapped, ones))
+					}
 				}
 			}
 		}
 		found = append(found, entry)
 	}
-	return PrivateIPv4(found), nil
+	return found, nil
+}
+
+// PrivateIPv4Endpoints picks the private IPv4 endpoints of the usable,
+// non-virtual interfaces, in the order the interfaces come.
+func PrivateIPv4Endpoints(ifaces []Interface) []model.LANEndpoint {
+	var out []model.LANEndpoint
+	for _, iface := range ifaces {
+		if !iface.Usable || hasAnyPrefix(iface.Name, virtualPrefixes) {
+			continue
+		}
+		prefixByAddr := make(map[netip.Addr]netip.Prefix, len(iface.Prefixes))
+		for _, prefix := range iface.Prefixes {
+			if prefix.IsValid() && prefix.Addr().Is4() {
+				prefixByAddr[prefix.Addr().Unmap()] = prefix.Masked()
+			}
+		}
+		for _, addr := range iface.Addresses {
+			unmapped := addr.Unmap()
+			if !unmapped.Is4() || !unmapped.IsPrivate() {
+				continue
+			}
+			subnet, ok := prefixByAddr[unmapped]
+			if !ok {
+				subnet = netip.PrefixFrom(unmapped, 32)
+			}
+			out = append(out, model.LANEndpoint{
+				InterfaceIndex: iface.Index,
+				InterfaceName:  iface.Name,
+				Addr:           unmapped,
+				Subnet:         subnet,
+			})
+		}
+	}
+	return out
 }
 
 // PrivateIPv4 picks the private IPv4 addresses of the usable, non-virtual
 // interfaces, in the order the interfaces come.
 func PrivateIPv4(ifaces []Interface) []netip.Addr {
-	var out []netip.Addr
-	for _, iface := range ifaces {
-		if !iface.Usable || hasAnyPrefix(iface.Name, virtualPrefixes) {
-			continue
-		}
-		for _, addr := range iface.Addresses {
-			if addr.Is4() && addr.IsPrivate() {
-				out = append(out, addr)
-			}
-		}
+	endpoints := PrivateIPv4Endpoints(ifaces)
+	if len(endpoints) == 0 {
+		return nil
+	}
+	out := make([]netip.Addr, len(endpoints))
+	for i, ep := range endpoints {
+		out[i] = ep.Addr
 	}
 	return out
 }

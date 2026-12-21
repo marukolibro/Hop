@@ -107,6 +107,13 @@ func NewCoreService(version CoreVersionReader, releases CoreReleases, installs C
 	}
 }
 
+// Binary returns the path of the core executable Hop chose to run.
+func (s *CoreService) Binary() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.binary
+}
+
 // Info returns the version the running core reports and where it came from.
 func (s *CoreService) Info(ctx context.Context) (model.CoreInfo, error) {
 	s.mu.Lock()

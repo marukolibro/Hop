@@ -160,7 +160,7 @@ func TestLANServiceReloadsTheCore(t *testing.T) {
 	}
 
 	credentials := lan.NewCredentials(h.cfg.AppDir)
-	lanService := service.NewLANService(h.lan, credentials, lan.Source{}, h.service, h.port)
+	lanService := service.NewLANService(h.lan, credentials, lan.Source{}, lan.FirewallInspector{}, func() string { return h.cfg.MihomoBinary }, h.service, h.port)
 	get := func(host string, user *url.Userinfo) int {
 		t.Helper()
 		proxy := &url.URL{Scheme: "http", Host: net.JoinHostPort(host, fmt.Sprint(testMixedPort)), User: user}
@@ -178,7 +178,7 @@ func TestLANServiceReloadsTheCore(t *testing.T) {
 	if err := lanService.Apply(ctx, true, true); err != nil {
 		t.Fatalf("turn LAN access on: %v", err)
 	}
-	status, err := lanService.Status()
+	status, err := lanService.Status(ctx)
 	if err != nil || !status.Enabled || status.Account.Password == "" || len(status.Addresses) == 0 {
 		t.Fatalf("status = %+v, err %v; want it on, with an account and an address", status, err)
 	}
@@ -196,7 +196,7 @@ func TestLANServiceReloadsTheCore(t *testing.T) {
 	if err := lanService.ResetAccount(ctx); err != nil {
 		t.Fatalf("reset the password: %v", err)
 	}
-	status, err = lanService.Status()
+	status, err = lanService.Status(ctx)
 	if err != nil || status.Account.Password == old.Password {
 		t.Fatalf("the password did not change: %+v, err %v", status, err)
 	}

@@ -684,6 +684,45 @@ type LANCredential struct {
 	Password string `json:"password"`
 }
 
+// LANEndpoint is one private IPv4 address of a usable network interface with
+// its interface identity and IPv4 subnet.
+type LANEndpoint struct {
+	InterfaceIndex int
+	InterfaceName  string
+	Addr           netip.Addr
+	Subnet         netip.Prefix
+}
+
+// LANFirewallReason describes why the Windows firewall blocks a shared LAN
+// proxy address.
+type LANFirewallReason string
+
+const (
+	// LANFirewallBlockedByRule means an enabled inbound Block rule matches the
+	// shared address, profile, port, or core binary.
+	LANFirewallBlockedByRule LANFirewallReason = "block_rule"
+	// LANFirewallDefaultBlock means the profile blocks inbound connections by
+	// default and no matching Allow rule covers this address and port.
+	LANFirewallDefaultBlock LANFirewallReason = "default_block"
+	// LANFirewallBlockAllInbound means the profile has "Block all incoming
+	// connections" enabled, which overrides individual Allow rules.
+	LANFirewallBlockAllInbound LANFirewallReason = "block_all_inbound"
+)
+
+// LANFirewallConflict is a detected firewall conflict for one shared LAN proxy
+// endpoint, with scoped remediation details.
+type LANFirewallConflict struct {
+	Address       string
+	Interface     string
+	Subnet        string
+	Profile       string
+	Port          int
+	Program       string
+	Reason        LANFirewallReason
+	BlockingRules []string
+	AllowCommand  string
+}
+
 // LANStatus is what the settings page shows about LAN access.
 type LANStatus struct {
 	Enabled bool
@@ -693,6 +732,8 @@ type LANStatus struct {
 	// at, once the access is on; none while this computer is on no network.
 	// They are listed while the access is off too.
 	Addresses []string
+	// FirewallConflicts reports shared addresses blocked by the host firewall.
+	FirewallConflicts []LANFirewallConflict
 }
 
 // Custom rule types, as the config file writes them.

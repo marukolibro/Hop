@@ -5,10 +5,11 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
-	"net/netip"
 	"strconv"
 	"sync"
+	"time"
 
 	"hop/internal/model"
 	"hop/internal/repository/helper"
@@ -91,31 +92,61 @@ type LANCredentialStore interface {
 	Save(credential model.LANCredential) error
 }
 
-// LANAddressSource lists this computer's addresses on the networks other
+// LANAddressSource lists this computer's endpoints on the networks other
 // devices can share.
 type LANAddressSource interface {
-	Addresses() ([]netip.Addr, error)
+	Endpoints() ([]model.LANEndpoint, error)
+}
+
+// LANFirewallInspector checks whether the host firewall blocks shared LAN
+// proxy endpoints on the given TCP port and core binary.
+type LANFirewallInspector interface {
+	Inspect(ctx context.Context, endpoints []model.LANEndpoint, port int, program string) ([]model.LANFirewallConflict, error)
+}
+
+const lanFirewallCacheTTL = 15 * time.Second
+
+type lanFirewallCache struct {
+	key       string
+	checkedAt time.Time
+	conflicts []model.LANFirewallConflict
 }
 
 // LANService lets other devices on the network use Hop's proxy port: it keeps
-// the account, sets the LAN access every config carries and has the core
-// reload it.
+// the account, sets the LAN access every config carries, checks for host
+// firewall conflicts, and has the core reload it.
 type LANService struct {
 	state       *LANState
 	credentials LANCredentialStore
 	addresses   LANAddressSource
+	firewall    LANFirewallInspector
+	coreBinary  func() string
 	reloader    RuntimeReloader
 	port        *MixedPortState
+	now         func() time.Time
 	// mu serializes changes, so two never reload at once.
 	mu sync.Mutex
+	// fwMu guards fwCache so polling does not block on or race with reloads.
+	fwMu    sync.Mutex
+	fwCache lanFirewallCache
 }
 
 // NewLANService returns a service setting state, keeping the account in
-// credentials, reading addresses from addresses and reloading through
+// credentials, reading endpoints from addresses, checking firewall rules with
+// firewall for the binary returned by coreBinary, and reloading through
 // reloader; port is the proxy port devices connect to, wherever the user has
 // put it.
-func NewLANService(state *LANState, credentials LANCredentialStore, addresses LANAddressSource, reloader RuntimeReloader, port *MixedPortState) *LANService {
-	return &LANService{state: state, credentials: credentials, addresses: addresses, reloader: reloader, port: port}
+func NewLANService(state *LANState, credentials LANCredentialStore, addresses LANAddressSource, firewall LANFirewallInspector, coreBinary func() string, reloader RuntimeReloader, port *MixedPortState) *LANService {
+	return &LANService{
+		state:       state,
+		credentials: credentials,
+		addresses:   addresses,
+		firewall:    firewall,
+		coreBinary:  coreBinary,
+		reloader:    reloader,
+		port:        port,
+		now:         time.Now,
+	}
 }
 
 // Prepare sets the LAN access for a start, before the core runs: nothing is
@@ -140,7 +171,11 @@ func (s *LANService) Apply(ctx context.Context, enabled bool, requireAccount boo
 	if err != nil {
 		return err
 	}
-	return s.switchTo(ctx, next)
+	if err := s.switchTo(ctx, next); err != nil {
+		return err
+	}
+	s.clearFirewallCache()
+	return nil
 }
 
 // ResetAccount gives the account a new password and has the core reload it.
@@ -168,21 +203,90 @@ func (s *LANService) ResetAccount(ctx context.Context) error {
 	return nil
 }
 
-// Status is the LAN access now and the addresses devices would reach it at,
-// listed while the access is off too: the home page shows this computer's
-// address either way.
-func (s *LANService) Status() (model.LANStatus, error) {
+// Status is the LAN access now, the addresses devices would reach it at
+// (listed while the access is off too), and any firewall conflicts detected
+// while the access is on.
+func (s *LANService) Status(ctx context.Context) (model.LANStatus, error) {
 	current := s.state.Get()
 	status := model.LANStatus{Enabled: current.Enabled, Account: current.Account}
-	addrs, err := s.addresses.Addresses()
+	endpoints, err := s.addresses.Endpoints()
 	if err != nil {
 		return model.LANStatus{}, err
 	}
-	port := strconv.Itoa(s.port.Get())
-	for _, addr := range addrs {
-		status.Addresses = append(status.Addresses, net.JoinHostPort(addr.String(), port))
+	portNum := s.port.Get()
+	port := strconv.Itoa(portNum)
+	for _, ep := range endpoints {
+		status.Addresses = append(status.Addresses, net.JoinHostPort(ep.Addr.String(), port))
+	}
+	if current.Enabled && len(endpoints) > 0 && s.firewall != nil {
+		status.FirewallConflicts = s.inspectFirewall(ctx, endpoints, portNum)
 	}
 	return status, nil
+}
+
+// Recheck clears the cached firewall result and returns a fresh LAN status.
+func (s *LANService) Recheck(ctx context.Context) (model.LANStatus, error) {
+	s.clearFirewallCache()
+	return s.Status(ctx)
+}
+
+func (s *LANService) clearFirewallCache() {
+	s.fwMu.Lock()
+	s.fwCache = lanFirewallCache{}
+	s.fwMu.Unlock()
+}
+
+func (s *LANService) inspectFirewall(ctx context.Context, endpoints []model.LANEndpoint, port int) []model.LANFirewallConflict {
+	program := ""
+	if s.coreBinary != nil {
+		program = s.coreBinary()
+	}
+	key := lanFirewallCacheKey(endpoints, port, program)
+	now := s.now()
+
+	s.fwMu.Lock()
+	if s.fwCache.key == key && !s.fwCache.checkedAt.IsZero() && now.Sub(s.fwCache.checkedAt) < lanFirewallCacheTTL {
+		cached := s.fwCache.conflicts
+		s.fwMu.Unlock()
+		return cloneFirewallConflicts(cached)
+	}
+	s.fwMu.Unlock()
+
+	conflicts, err := s.firewall.Inspect(ctx, endpoints, port, program)
+	if err != nil {
+		slog.Warn("could not inspect the LAN firewall", "error", err)
+		s.fwMu.Lock()
+		s.fwCache = lanFirewallCache{key: key, checkedAt: now}
+		s.fwMu.Unlock()
+		return nil
+	}
+
+	s.fwMu.Lock()
+	s.fwCache = lanFirewallCache{key: key, checkedAt: now, conflicts: cloneFirewallConflicts(conflicts)}
+	s.fwMu.Unlock()
+	return conflicts
+}
+
+func lanFirewallCacheKey(endpoints []model.LANEndpoint, port int, program string) string {
+	key := strconv.Itoa(port) + "|" + program
+	for _, ep := range endpoints {
+		key += "|" + strconv.Itoa(ep.InterfaceIndex) + ":" + ep.InterfaceName + ":" + ep.Addr.String() + ":" + ep.Subnet.String()
+	}
+	return key
+}
+
+func cloneFirewallConflicts(src []model.LANFirewallConflict) []model.LANFirewallConflict {
+	if len(src) == 0 {
+		return nil
+	}
+	out := make([]model.LANFirewallConflict, len(src))
+	for i, c := range src {
+		if len(c.BlockingRules) > 0 {
+			c.BlockingRules = append([]string(nil), c.BlockingRules...)
+		}
+		out[i] = c
+	}
+	return out
 }
 
 // switchTo makes next the LAN access and reloads; if the reload fails, the

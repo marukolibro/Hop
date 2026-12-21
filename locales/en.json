@@ -327,7 +327,106 @@
   "lanAccountOn": "Devices must enter a username and password to connect.",
   "lanAddress": "Proxy address",
   "lanAllow": "Allow LAN devices",
+  "lanAuthTrigger": "Auth trigger URL",
+  "lanAuthTriggerNote": "If the proxy sign-in prompt doesn't appear, disappears, or pops up repeatedly on the other device, open this address alone in its browser and enter Hop's proxy username and password.",
+  "lanFirewallBlockAllGuide": "Turn off “Block all incoming connections” for the {profile} profile in Windows Firewall, or switch this adapter to a trusted profile, then allow only {iface} ({subnet}) on TCP port {port}.",
+  "@lanFirewallBlockAllGuide": {
+    "placeholders": {
+      "profile": {
+        "type": "String"
+      },
+      "iface": {
+        "type": "String"
+      },
+      "subnet": {
+        "type": "String"
+      },
+      "port": {
+        "type": "String"
+      }
+    }
+  },
+  "lanFirewallBlockAllInbound": "Windows Firewall is blocking all incoming connections on {address} ({iface}, {profile} profile).",
+  "@lanFirewallBlockAllInbound": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      },
+      "iface": {
+        "type": "String"
+      },
+      "profile": {
+        "type": "String"
+      }
+    }
+  },
+  "lanFirewallBlockedBadge": "Blocked by firewall",
+  "lanFirewallBlockedByRule": "Windows Firewall blocks TCP {port} on {address} ({iface}, {profile} profile).",
+  "@lanFirewallBlockedByRule": {
+    "placeholders": {
+      "port": {
+        "type": "String"
+      },
+      "address": {
+        "type": "String"
+      },
+      "iface": {
+        "type": "String"
+      },
+      "profile": {
+        "type": "String"
+      }
+    }
+  },
+  "lanFirewallBlockingRules": "Conflicting rule: {rules}",
+  "@lanFirewallBlockingRules": {
+    "placeholders": {
+      "rules": {
+        "type": "String"
+      }
+    }
+  },
+  "lanFirewallCommandCopied": "Copied PowerShell command",
+  "lanFirewallCopyCommand": "Copy PowerShell command",
+  "lanFirewallDefaultBlock": "Windows Firewall blocks inbound TCP {port} by default on {address} ({iface}, {profile} profile).",
+  "@lanFirewallDefaultBlock": {
+    "placeholders": {
+      "port": {
+        "type": "String"
+      },
+      "address": {
+        "type": "String"
+      },
+      "iface": {
+        "type": "String"
+      },
+      "profile": {
+        "type": "String"
+      }
+    }
+  },
   "lanFirewallNote": "The first time you turn this on, the system may ask whether to allow incoming connections. Choose Allow. Only connections from your home or office network are accepted; those from the internet are refused.",
+  "lanFirewallProfileDomain": "Domain",
+  "lanFirewallProfilePrivate": "Private",
+  "lanFirewallProfilePublic": "Public",
+  "lanFirewallRecheck": "Recheck",
+  "lanFirewallScopedGuide": "Allow only adapter {iface}, subnet {subnet}, and TCP port {port} on the {profile} profile. Run this command in PowerShell as Administrator:",
+  "@lanFirewallScopedGuide": {
+    "placeholders": {
+      "iface": {
+        "type": "String"
+      },
+      "subnet": {
+        "type": "String"
+      },
+      "port": {
+        "type": "String"
+      },
+      "profile": {
+        "type": "String"
+      }
+    }
+  },
   "lanIntro": "Let phones and computers on the same network get online through this computer",
   "lanNoNetwork": "Not connected to a local network",
   "lanOpenWarning": "Any device on the same network can use your subscription's data. Don't use this on public Wi-Fi.",

@@ -213,12 +213,6 @@ func run() (err error) {
 		return err
 	}
 	mygo.Theme.SetSource(handler.AppearanceSource(userSettings))
-	// The LAN access the user left on is part of the first config the core
-	// starts with.
-	lanService := service.NewLANService(lanState, lan.NewCredentials(cfg.AppDir), lan.Source{}, profiles, portState)
-	if err := lanService.Prepare(userSettings.AllowLAN, !userSettings.LANNoPassword); err != nil {
-		return err
-	}
 	// The core would download geodata through the network on first use,
 	// which is slow and can fail where GitHub cannot be reached; what ships
 	// with the app is seeded in first, and only when missing. Hop keeps its
@@ -251,6 +245,19 @@ func run() (err error) {
 		helperCore,
 		portState,
 	)
+
+	// The LAN access the user left on is part of the first config the core
+	// starts with.
+	activeCoreBinary := func() string {
+		if helperCore.On() {
+			return helper.CorePath
+		}
+		return coreService.Binary()
+	}
+	lanService := service.NewLANService(lanState, lan.NewCredentials(cfg.AppDir), lan.Source{}, lan.FirewallInspector{}, activeCoreBinary, profiles, portState)
+	if err := lanService.Prepare(userSettings.AllowLAN, !userSettings.LANNoPassword); err != nil {
+		return err
+	}
 
 	appUpdateService := service.NewAppUpdateService(appUpdateSource(portState))
 	customRulesService := service.NewCustomRulesService(store, profiles, client)

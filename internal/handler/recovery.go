@@ -109,7 +109,7 @@ func (d *Dashboard) runNetworkRecovery(reason string) {
 		d.unlock.services.lastRun = time.Time{}
 	}
 	if d.services.LAN != nil {
-		go d.readLAN(win)
+		go d.readLAN(ctx, win)
 	}
 
 	if d.services.Proxies == nil {

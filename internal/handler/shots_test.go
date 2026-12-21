@@ -348,6 +348,37 @@ func TestShots(t *testing.T) {
 		})
 		window("stats", pageStats, nil)
 		window("settings", pageSettings, nil)
+		lanShot := shotDashboard(names, pageSettings)
+		lanShot.lan = lanUIState{
+			loaded: true,
+			status: model.LANStatus{
+				Enabled:   true,
+				Account:   model.LANCredential{Username: "hop", Password: "abcd-efgh"},
+				Addresses: []string{"192.168.1.5:17890", "192.168.137.1:17890"},
+				FirewallConflicts: []model.LANFirewallConflict{
+					{
+						Address:       "192.168.137.1:17890",
+						Interface:     "Local Area Connection* 10",
+						Subnet:        "192.168.137.0/24",
+						Profile:       "Public",
+						Port:          17890,
+						Program:       `C:\Program Files\Hop\helper\bin\mihomo.exe`,
+						Reason:        model.LANFirewallBlockedByRule,
+						BlockingRules: []string{"mihomo"},
+						AllowCommand:  `Get-NetFirewallApplicationFilter | Where-Object { $_.Program -and [Environment]::ExpandEnvironmentVariables($_.Program) -ieq 'C:\Program Files\Hop\helper\bin\mihomo.exe' } | Get-NetFirewallRule | Where-Object { $_.Direction -eq 'Inbound' -and $_.Action -eq 'Block' -and $_.Enabled -eq 'True' -and $_.Profile -match 'Public|Any' -and (($_ | Get-NetFirewallPortFilter).Protocol -in 'TCP','Any') } | Disable-NetFirewallRule; Remove-NetFirewallRule -Name 'Hop-LAN-192.168.137.0-24-TCP-17890' -ErrorAction SilentlyContinue; New-NetFirewallRule -Name 'Hop-LAN-192.168.137.0-24-TCP-17890' -DisplayName 'Hop LAN (192.168.137.0/24 TCP 17890)' -Direction Inbound -Action Allow -Profile Public -InterfaceAlias 'Local Area Connection* 10' -LocalAddress '192.168.137.1' -RemoteAddress '192.168.137.0/24' -Program 'C:\Program Files\Hop\helper\bin\mihomo.exe' -Protocol TCP -LocalPort 17890`,
+					},
+				},
+			},
+		}
+		shotRender(t, filepath.Join(dir, "settings-lan-"+scheme+".png"), func(c *ui.Context) {
+			c.SetTheme(lanShot.windowTheme(c))
+			t := c.Theme()
+			ui.Column(c).Fill().Background(t.Background).Padding(24).Justify(ui.Start).AlignItems(ui.Center).Children(func() {
+				ui.Column(c).Width(settingsWidth).Children(func() {
+					settingsGroup(c, t, "LAN", lanShot.lanRows(c, t)...)
+				})
+			})
+		}, dark, width, 860, false)
 		window("add-rule", pageActivity, func(d *Dashboard) { d.openRuleEditorFor(d.connections.data.Active[2]) })
 		window("add-rule-group", pageSettings, func(d *Dashboard) {
 			d.openRuleEditor()
