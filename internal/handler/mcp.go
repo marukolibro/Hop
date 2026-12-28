@@ -3,6 +3,7 @@ package handler
 import (
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/transfer"
@@ -49,6 +50,74 @@ func (d *Dashboard) applyMCPStatus(status model.MCPStatus) {
 	}
 }
 
+func mcpModeLabel(mode string) string {
+	switch mode {
+	case model.ModeGlobal:
+		return locales.ModeGlobal()
+	case model.ModeRule:
+		return locales.ModeRule()
+	case model.ModeDirect:
+		return locales.RouteDirect()
+	default:
+		return mode
+	}
+}
+
+func mcpProviderKindLabel(kind string) string {
+	switch strings.ToLower(strings.TrimSpace(kind)) {
+	case model.ProviderKindProxy:
+		return locales.McpProviderProxy()
+	case model.ProviderKindRule:
+		return locales.McpProviderRule()
+	default:
+		return locales.McpProviderUnknown()
+	}
+}
+
+func mcpChangeSummary(change model.MCPChangeEvent) string {
+	fields := change.Fields
+	switch change.Action {
+	case model.MCPChangeSelectProxy:
+		return locales.McpChangeSelectProxy(fields.Group, fields.Proxy)
+	case model.MCPChangeResetProxyGroup:
+		return locales.McpChangeResetProxyGroup(fields.Group)
+	case model.MCPChangeSetMode:
+		return locales.McpChangeSetMode(mcpModeLabel(fields.Mode))
+	case model.MCPChangeUpsertCustomRules:
+		return locales.McpChangeUpsertCustomRules(fields.Added, fields.Updated)
+	case model.MCPChangeDeleteCustomRules:
+		return locales.McpChangeDeleteCustomRules(fields.Count)
+	case model.MCPChangeSetCustomRuleEnabled:
+		return locales.McpChangeSetCustomRuleEnabled()
+	case model.MCPChangeReorderCustomRules:
+		return locales.McpChangeReorderCustomRules()
+	case model.MCPChangeUpdateFakeIP:
+		return locales.McpChangeUpdateFakeIP()
+	case model.MCPChangeUpdateProxyBypass:
+		return locales.McpChangeUpdateProxyBypass()
+	case model.MCPChangeSetProxyPort:
+		return locales.McpChangeSetProxyPort(fields.Port)
+	case model.MCPChangeUseSubscription:
+		return locales.McpChangeUseSubscription()
+	case model.MCPChangeUpdateSubscription:
+		return locales.McpChangeUpdateSubscription(fields.Name)
+	case model.MCPChangeRefreshSubscriptions:
+		if fields.All {
+			return locales.McpChangeRefreshAllSubscriptions()
+		}
+		return locales.McpChangeRefreshSubscription()
+	case model.MCPChangeUpdateProviders:
+		if fields.Name != "" {
+			return locales.McpChangeUpdateProvider(mcpProviderKindLabel(fields.Kind), fields.Name)
+		}
+		return locales.McpChangeUpdateProviders(fields.Count)
+	case model.MCPChangeUpdateSettings:
+		return locales.McpChangeUpdateSettings()
+	default:
+		return ""
+	}
+}
+
 // HandleMCPChange syncs dashboard UI state on the UI thread after an MCP write
 // tool modifies Hop's runtime or persisted state.
 func (d *Dashboard) HandleMCPChange(ev model.MCPChangeEvent) {
@@ -57,8 +126,8 @@ func (d *Dashboard) HandleMCPChange(ev model.MCPChangeEvent) {
 		return
 	}
 	win.Update(func() {
-		if ev.Summary != "" {
-			d.pendingToast = locales.McpChangedToast(ev.Summary)
+		if summary := mcpChangeSummary(ev); summary != "" {
+			d.pendingToast = locales.McpChangedToast(summary)
 		}
 		switch ev.Kind {
 		case model.MCPChangeProxies, model.MCPChangeMode:
@@ -221,7 +290,7 @@ func (d *Dashboard) mcpRows(c *ui.Context, t *ui.Theme) []func() {
 			settingRow(c, t, locales.McpEndpoint(), locales.McpEndpointNote(), func() {
 				lanValueRow(c, t, locales.McpEndpoint(), st.Endpoint, func() {
 					c.WriteClipboard(st.Endpoint)
-					c.Toast(locales.Copied() + locales.McpEndpoint())
+					c.Toast(locales.McpEndpointCopied())
 				})
 			})
 		},
@@ -230,7 +299,7 @@ func (d *Dashboard) mcpRows(c *ui.Context, t *ui.Theme) []func() {
 				ui.Row(c).Gap(gapSmall).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, maskedMCPToken(st.Token)).Font("monospace").FontSize(fontSecondary).FontWeight(weightMedium).NoWrap()
 					button(c, buttonSpec{label: locales.Copy(), style: mainSoftButton(t)}, func() {
-						d.copyMCPSecret(c, st.Token, locales.Copied()+locales.McpToken())
+						d.copyMCPSecret(c, st.Token, locales.McpTokenCopied())
 					})
 					ui.Box(c).Disabled(locked).Children(func() {
 						button(c, buttonSpec{label: locales.McpResetToken(), icon: iconRefresh, style: mainSoftButton(t), busy: m.busy}, d.beginMCPResetToken)

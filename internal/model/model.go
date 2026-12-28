@@ -717,11 +717,49 @@ const (
 	MCPChangeProviders     MCPChangeKind = "providers"
 )
 
+// MCPChangeAction identifies the user-visible operation completed by an MCP
+// write tool. The handler localizes each action before showing it in a toast.
+type MCPChangeAction string
+
+const (
+	MCPChangeSelectProxy          MCPChangeAction = "select_proxy"
+	MCPChangeResetProxyGroup      MCPChangeAction = "reset_proxy_group"
+	MCPChangeSetMode              MCPChangeAction = "set_mode"
+	MCPChangeUpsertCustomRules    MCPChangeAction = "upsert_custom_rules"
+	MCPChangeDeleteCustomRules    MCPChangeAction = "delete_custom_rules"
+	MCPChangeSetCustomRuleEnabled MCPChangeAction = "set_custom_rule_enabled"
+	MCPChangeReorderCustomRules   MCPChangeAction = "reorder_custom_rules"
+	MCPChangeUpdateFakeIP         MCPChangeAction = "update_fakeip_exceptions"
+	MCPChangeUpdateProxyBypass    MCPChangeAction = "update_proxy_bypass"
+	MCPChangeSetProxyPort         MCPChangeAction = "set_proxy_port"
+	MCPChangeUseSubscription      MCPChangeAction = "use_subscription"
+	MCPChangeUpdateSubscription   MCPChangeAction = "update_subscription_meta"
+	MCPChangeRefreshSubscriptions MCPChangeAction = "refresh_subscriptions"
+	MCPChangeUpdateProviders      MCPChangeAction = "update_providers"
+	MCPChangeUpdateSettings       MCPChangeAction = "update_settings"
+)
+
+// MCPChangeFields carries typed values used to format an MCP change toast.
+// Values remain data in the MCP layer so the native handler can localize them.
+type MCPChangeFields struct {
+	Group   string
+	Proxy   string
+	Mode    string
+	Name    string
+	Kind    string
+	Port    int
+	Count   int
+	Added   int
+	Updated int
+	All     bool
+}
+
 // MCPChangeEvent notifies the native dashboard when an MCP client mutates state.
 type MCPChangeEvent struct {
-	Kind    MCPChangeKind
-	Tool    string
-	Summary string
+	Kind   MCPChangeKind
+	Tool   string
+	Action MCPChangeAction
+	Fields MCPChangeFields
 }
 
 // LANCredential is the account other devices give to use Hop's proxy port.

@@ -1282,6 +1282,8 @@
   "mcpConnectNote": "Copies credentials confidentially for Claude Code or JSON-based MCP clients.",
   "mcpCopyJson": "Copy JSON",
   "mcpCopyClaude": "Copy Claude Code",
+  "mcpEndpointCopied": "Copied endpoint",
+  "mcpTokenCopied": "Copied access token",
   "mcpJsonCopied": "Copied MCP JSON config",
   "mcpClaudeCopied": "Copied Claude Code command",
   "mcpBoundaryNote": "System proxy, TUN, LAN sharing, subscription links, and public exit IP are never exposed.",
@@ -1293,6 +1295,62 @@
       }
     }
   },
+  "mcpChangeSelectProxy": "Switched {group} to {proxy}",
+  "@mcpChangeSelectProxy": {
+    "placeholders": {
+      "group": { "type": "String" },
+      "proxy": { "type": "String" }
+    }
+  },
+  "mcpChangeResetProxyGroup": "Reset {group} to automatic selection",
+  "@mcpChangeResetProxyGroup": {
+    "placeholders": { "group": { "type": "String" } }
+  },
+  "mcpChangeSetMode": "Set outbound mode to {mode}",
+  "@mcpChangeSetMode": {
+    "placeholders": { "mode": { "type": "String" } }
+  },
+  "mcpChangeUpsertCustomRules": "Updated custom rules (+{added} / ~{updated})",
+  "@mcpChangeUpsertCustomRules": {
+    "placeholders": {
+      "added": { "type": "int" },
+      "updated": { "type": "int" }
+    }
+  },
+  "mcpChangeDeleteCustomRules": "Deleted {count} custom rule(s)",
+  "@mcpChangeDeleteCustomRules": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "mcpChangeSetCustomRuleEnabled": "Toggled custom rule state",
+  "mcpChangeReorderCustomRules": "Reordered custom rules",
+  "mcpChangeUpdateFakeIP": "Updated Fake-IP exceptions",
+  "mcpChangeUpdateProxyBypass": "Updated system proxy bypass list",
+  "mcpChangeSetProxyPort": "Moved proxy port to {port}",
+  "@mcpChangeSetProxyPort": {
+    "placeholders": { "port": { "type": "int" } }
+  },
+  "mcpChangeUseSubscription": "Switched active subscription",
+  "mcpChangeUpdateSubscription": "Updated subscription {name}",
+  "@mcpChangeUpdateSubscription": {
+    "placeholders": { "name": { "type": "String" } }
+  },
+  "mcpChangeRefreshAllSubscriptions": "Refreshed all remote subscriptions",
+  "mcpChangeRefreshSubscription": "Refreshed subscription",
+  "mcpChangeUpdateProvider": "Updated {kind} provider {name}",
+  "@mcpChangeUpdateProvider": {
+    "placeholders": {
+      "kind": { "type": "String" },
+      "name": { "type": "String" }
+    }
+  },
+  "mcpChangeUpdateProviders": "Updated {count} provider(s)",
+  "@mcpChangeUpdateProviders": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "mcpChangeUpdateSettings": "Updated Hop preferences",
+  "mcpProviderProxy": "proxy",
+  "mcpProviderRule": "rule",
+  "mcpProviderUnknown": "provider",
   "actionMcp": "Couldn't update the MCP server",
   "actionCopyMcpToken": "Couldn't copy MCP credentials"
 }

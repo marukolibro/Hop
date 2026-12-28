@@ -464,6 +464,9 @@ func TestMCPServerSecurityModesAndTools(t *testing.T) {
 	if len(fake.events) == 0 || fake.events[0].Kind != model.MCPChangeMode {
 		t.Fatalf("expected MCPChangeMode event, got %+v", fake.events)
 	}
+	if fake.events[0].Action != model.MCPChangeSetMode || fake.events[0].Fields.Mode != model.ModeGlobal {
+		t.Fatalf("expected structured mode change event, got %+v", fake.events[0])
+	}
 
 	// 9. Token rotation + ResetSessions rejects old token immediately.
 	tokenState.Set("secret-token-2")
@@ -476,4 +479,56 @@ func TestMCPServerSecurityModesAndTools(t *testing.T) {
 		t.Fatalf("new token should connect after rotation: %v", err)
 	}
 	_ = s2.Close()
+}
+
+func TestMCPUpdateSettingsReturnsEffectiveDelayTestURL(t *testing.T) {
+	fake := newFakeDeps()
+	srv := NewServer(Deps{Settings: fakeSettingsAdapter{fake}}, nil, nil)
+	srv.SetMode(model.MCPModeConfigure)
+	blank := "  \t"
+	_, out, err := srv.toolUpdateSettings(t.Context(), nil, updateSettingsInput{DelayTestURL: &blank})
+	if err != nil {
+		t.Fatalf("toolUpdateSettings() error: %v", err)
+	}
+	if out.DelayTestURL != service.DefaultDelayTestURL {
+		t.Fatalf("delayTestUrl = %q, want %q", out.DelayTestURL, service.DefaultDelayTestURL)
+	}
+	custom := " https://example.test/generate_204 "
+	_, out, err = srv.toolUpdateSettings(t.Context(), nil, updateSettingsInput{DelayTestURL: &custom})
+	if err != nil {
+		t.Fatalf("toolUpdateSettings() custom URL error: %v", err)
+	}
+	if out.DelayTestURL != "https://example.test/generate_204" {
+		t.Fatalf("custom delayTestUrl = %q", out.DelayTestURL)
+	}
+}
+
+func TestMCPInitializeUsesDevVersionWhenAppVersionIsBlank(t *testing.T) {
+	token := "test-token"
+	srv := NewServer(Deps{AppVersion: " \t"}, func(got string) bool { return got == token }, nil)
+	if err := srv.Start(t.Context(), "127.0.0.1:0", model.MCPModeReadOnly); err != nil {
+		t.Fatalf("Start() error: %v", err)
+	}
+	t.Cleanup(func() {
+		stopCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		_ = srv.Stop(stopCtx)
+	})
+	client := mcp.NewClient(&mcp.Implementation{Name: "test-client", Version: "1.0.0"}, nil)
+	transport := &mcp.StreamableClientTransport{
+		Endpoint:   "http://" + srv.BoundAddr() + mcpPath,
+		HTTPClient: &http.Client{Transport: bearerTransport{token: token, base: http.DefaultTransport}},
+	}
+	session, err := client.Connect(t.Context(), transport, nil)
+	if err != nil {
+		t.Fatalf("Connect() error: %v", err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	result := session.InitializeResult()
+	if result == nil {
+		t.Fatal("initialize result is nil")
+	}
+	if result.ServerInfo == nil || result.ServerInfo.Version != "dev" {
+		t.Fatalf("serverInfo = %+v, want version dev", result.ServerInfo)
+	}
 }

@@ -5926,6 +5926,26 @@ func (msgs Messages) McpCopyClaude() string {
 	return Catalog.Format(msgs.locale, "mcpCopyClaude", nil)
 }
 
+// McpEndpointCopied says "Copied endpoint"
+// in the language the app shows.
+func McpEndpointCopied() string { return In(i18n.Locale()).McpEndpointCopied() }
+
+// McpEndpointCopied says "Copied endpoint"
+// in the language of msgs.
+func (msgs Messages) McpEndpointCopied() string {
+	return Catalog.Format(msgs.locale, "mcpEndpointCopied", nil)
+}
+
+// McpTokenCopied says "Copied access token"
+// in the language the app shows.
+func McpTokenCopied() string { return In(i18n.Locale()).McpTokenCopied() }
+
+// McpTokenCopied says "Copied access token"
+// in the language of msgs.
+func (msgs Messages) McpTokenCopied() string {
+	return Catalog.Format(msgs.locale, "mcpTokenCopied", nil)
+}
+
 // McpJsonCopied says "Copied MCP JSON config"
 // in the language the app shows.
 func McpJsonCopied() string { return In(i18n.Locale()).McpJsonCopied() }
@@ -5964,6 +5984,222 @@ func McpChangedToast(summary string) string { return In(i18n.Locale()).McpChange
 // in the language of msgs.
 func (msgs Messages) McpChangedToast(summary string) string {
 	return Catalog.Format(msgs.locale, "mcpChangedToast", map[string]any{"summary": summary})
+}
+
+// McpChangeSelectProxy says "Switched {group} to {proxy}"
+// in the language the app shows.
+func McpChangeSelectProxy(group string, proxy string) string {
+	return In(i18n.Locale()).McpChangeSelectProxy(group, proxy)
+}
+
+// McpChangeSelectProxy says "Switched {group} to {proxy}"
+// in the language of msgs.
+func (msgs Messages) McpChangeSelectProxy(group string, proxy string) string {
+	return Catalog.Format(msgs.locale, "mcpChangeSelectProxy", map[string]any{"group": group, "proxy": proxy})
+}
+
+// McpChangeResetProxyGroup says "Reset {group} to automatic selection"
+// in the language the app shows.
+func McpChangeResetProxyGroup(group string) string {
+	return In(i18n.Locale()).McpChangeResetProxyGroup(group)
+}
+
+// McpChangeResetProxyGroup says "Reset {group} to automatic selection"
+// in the language of msgs.
+func (msgs Messages) McpChangeResetProxyGroup(group string) string {
+	return Catalog.Format(msgs.locale, "mcpChangeResetProxyGroup", map[string]any{"group": group})
+}
+
+// McpChangeSetMode says "Set outbound mode to {mode}"
+// in the language the app shows.
+func McpChangeSetMode(mode string) string { return In(i18n.Locale()).McpChangeSetMode(mode) }
+
+// McpChangeSetMode says "Set outbound mode to {mode}"
+// in the language of msgs.
+func (msgs Messages) McpChangeSetMode(mode string) string {
+	return Catalog.Format(msgs.locale, "mcpChangeSetMode", map[string]any{"mode": mode})
+}
+
+// McpChangeUpsertCustomRules says "Updated custom rules (+{added} / ~{updated})"
+// in the language the app shows.
+func McpChangeUpsertCustomRules(added int, updated int) string {
+	return In(i18n.Locale()).McpChangeUpsertCustomRules(added, updated)
+}
+
+// McpChangeUpsertCustomRules says "Updated custom rules (+{added} / ~{updated})"
+// in the language of msgs.
+func (msgs Messages) McpChangeUpsertCustomRules(added int, updated int) string {
+	return Catalog.Format(msgs.locale, "mcpChangeUpsertCustomRules", map[string]any{"added": added, "updated": updated})
+}
+
+// McpChangeDeleteCustomRules says "Deleted {count} custom rule(s)"
+// in the language the app shows.
+func McpChangeDeleteCustomRules(count int) string {
+	return In(i18n.Locale()).McpChangeDeleteCustomRules(count)
+}
+
+// McpChangeDeleteCustomRules says "Deleted {count} custom rule(s)"
+// in the language of msgs.
+func (msgs Messages) McpChangeDeleteCustomRules(count int) string {
+	return Catalog.Format(msgs.locale, "mcpChangeDeleteCustomRules", map[string]any{"count": count})
+}
+
+// McpChangeSetCustomRuleEnabled says "Toggled custom rule state"
+// in the language the app shows.
+func McpChangeSetCustomRuleEnabled() string { return In(i18n.Locale()).McpChangeSetCustomRuleEnabled() }
+
+// McpChangeSetCustomRuleEnabled says "Toggled custom rule state"
+// in the language of msgs.
+func (msgs Messages) McpChangeSetCustomRuleEnabled() string {
+	return Catalog.Format(msgs.locale, "mcpChangeSetCustomRuleEnabled", nil)
+}
+
+// McpChangeReorderCustomRules says "Reordered custom rules"
+// in the language the app shows.
+func McpChangeReorderCustomRules() string { return In(i18n.Locale()).McpChangeReorderCustomRules() }
+
+// McpChangeReorderCustomRules says "Reordered custom rules"
+// in the language of msgs.
+func (msgs Messages) McpChangeReorderCustomRules() string {
+	return Catalog.Format(msgs.locale, "mcpChangeReorderCustomRules", nil)
+}
+
+// McpChangeUpdateFakeIP says "Updated Fake-IP exceptions"
+// in the language the app shows.
+func McpChangeUpdateFakeIP() string { return In(i18n.Locale()).McpChangeUpdateFakeIP() }
+
+// McpChangeUpdateFakeIP says "Updated Fake-IP exceptions"
+// in the language of msgs.
+func (msgs Messages) McpChangeUpdateFakeIP() string {
+	return Catalog.Format(msgs.locale, "mcpChangeUpdateFakeIP", nil)
+}
+
+// McpChangeUpdateProxyBypass says "Updated system proxy bypass list"
+// in the language the app shows.
+func McpChangeUpdateProxyBypass() string { return In(i18n.Locale()).McpChangeUpdateProxyBypass() }
+
+// McpChangeUpdateProxyBypass says "Updated system proxy bypass list"
+// in the language of msgs.
+func (msgs Messages) McpChangeUpdateProxyBypass() string {
+	return Catalog.Format(msgs.locale, "mcpChangeUpdateProxyBypass", nil)
+}
+
+// McpChangeSetProxyPort says "Moved proxy port to {port}"
+// in the language the app shows.
+func McpChangeSetProxyPort(port int) string { return In(i18n.Locale()).McpChangeSetProxyPort(port) }
+
+// McpChangeSetProxyPort says "Moved proxy port to {port}"
+// in the language of msgs.
+func (msgs Messages) McpChangeSetProxyPort(port int) string {
+	return Catalog.Format(msgs.locale, "mcpChangeSetProxyPort", map[string]any{"port": port})
+}
+
+// McpChangeUseSubscription says "Switched active subscription"
+// in the language the app shows.
+func McpChangeUseSubscription() string { return In(i18n.Locale()).McpChangeUseSubscription() }
+
+// McpChangeUseSubscription says "Switched active subscription"
+// in the language of msgs.
+func (msgs Messages) McpChangeUseSubscription() string {
+	return Catalog.Format(msgs.locale, "mcpChangeUseSubscription", nil)
+}
+
+// McpChangeUpdateSubscription says "Updated subscription {name}"
+// in the language the app shows.
+func McpChangeUpdateSubscription(name string) string {
+	return In(i18n.Locale()).McpChangeUpdateSubscription(name)
+}
+
+// McpChangeUpdateSubscription says "Updated subscription {name}"
+// in the language of msgs.
+func (msgs Messages) McpChangeUpdateSubscription(name string) string {
+	return Catalog.Format(msgs.locale, "mcpChangeUpdateSubscription", map[string]any{"name": name})
+}
+
+// McpChangeRefreshAllSubscriptions says "Refreshed all remote subscriptions"
+// in the language the app shows.
+func McpChangeRefreshAllSubscriptions() string {
+	return In(i18n.Locale()).McpChangeRefreshAllSubscriptions()
+}
+
+// McpChangeRefreshAllSubscriptions says "Refreshed all remote subscriptions"
+// in the language of msgs.
+func (msgs Messages) McpChangeRefreshAllSubscriptions() string {
+	return Catalog.Format(msgs.locale, "mcpChangeRefreshAllSubscriptions", nil)
+}
+
+// McpChangeRefreshSubscription says "Refreshed subscription"
+// in the language the app shows.
+func McpChangeRefreshSubscription() string { return In(i18n.Locale()).McpChangeRefreshSubscription() }
+
+// McpChangeRefreshSubscription says "Refreshed subscription"
+// in the language of msgs.
+func (msgs Messages) McpChangeRefreshSubscription() string {
+	return Catalog.Format(msgs.locale, "mcpChangeRefreshSubscription", nil)
+}
+
+// McpChangeUpdateProvider says "Updated {kind} provider {name}"
+// in the language the app shows.
+func McpChangeUpdateProvider(kind string, name string) string {
+	return In(i18n.Locale()).McpChangeUpdateProvider(kind, name)
+}
+
+// McpChangeUpdateProvider says "Updated {kind} provider {name}"
+// in the language of msgs.
+func (msgs Messages) McpChangeUpdateProvider(kind string, name string) string {
+	return Catalog.Format(msgs.locale, "mcpChangeUpdateProvider", map[string]any{"kind": kind, "name": name})
+}
+
+// McpChangeUpdateProviders says "Updated {count} provider(s)"
+// in the language the app shows.
+func McpChangeUpdateProviders(count int) string {
+	return In(i18n.Locale()).McpChangeUpdateProviders(count)
+}
+
+// McpChangeUpdateProviders says "Updated {count} provider(s)"
+// in the language of msgs.
+func (msgs Messages) McpChangeUpdateProviders(count int) string {
+	return Catalog.Format(msgs.locale, "mcpChangeUpdateProviders", map[string]any{"count": count})
+}
+
+// McpChangeUpdateSettings says "Updated Hop preferences"
+// in the language the app shows.
+func McpChangeUpdateSettings() string { return In(i18n.Locale()).McpChangeUpdateSettings() }
+
+// McpChangeUpdateSettings says "Updated Hop preferences"
+// in the language of msgs.
+func (msgs Messages) McpChangeUpdateSettings() string {
+	return Catalog.Format(msgs.locale, "mcpChangeUpdateSettings", nil)
+}
+
+// McpProviderProxy says "proxy"
+// in the language the app shows.
+func McpProviderProxy() string { return In(i18n.Locale()).McpProviderProxy() }
+
+// McpProviderProxy says "proxy"
+// in the language of msgs.
+func (msgs Messages) McpProviderProxy() string {
+	return Catalog.Format(msgs.locale, "mcpProviderProxy", nil)
+}
+
+// McpProviderRule says "rule"
+// in the language the app shows.
+func McpProviderRule() string { return In(i18n.Locale()).McpProviderRule() }
+
+// McpProviderRule says "rule"
+// in the language of msgs.
+func (msgs Messages) McpProviderRule() string {
+	return Catalog.Format(msgs.locale, "mcpProviderRule", nil)
+}
+
+// McpProviderUnknown says "provider"
+// in the language the app shows.
+func McpProviderUnknown() string { return In(i18n.Locale()).McpProviderUnknown() }
+
+// McpProviderUnknown says "provider"
+// in the language of msgs.
+func (msgs Messages) McpProviderUnknown() string {
+	return Catalog.Format(msgs.locale, "mcpProviderUnknown", nil)
 }
 
 // ActionMcp says "Couldn't update the MCP server"

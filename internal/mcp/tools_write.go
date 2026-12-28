@@ -10,6 +10,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"hop/internal/model"
+	"hop/internal/service"
 )
 
 var writeToolNames = []string{
@@ -193,7 +194,7 @@ func (s *Server) toolSelectProxy(ctx context.Context, _ *mcp.CallToolRequest, in
 		return nil, simpleStatusOutput{}, err
 	}
 	msg := fmt.Sprintf("Switched %s to %s", in.Group, in.Proxy)
-	s.notify(model.MCPChangeProxies, "select_proxy", msg)
+	s.notify(model.MCPChangeProxies, "select_proxy", model.MCPChangeSelectProxy, model.MCPChangeFields{Group: in.Group, Proxy: in.Proxy})
 	return nil, simpleStatusOutput{OK: true, Message: msg}, nil
 }
 
@@ -209,7 +210,7 @@ func (s *Server) toolResetProxyGroup(ctx context.Context, _ *mcp.CallToolRequest
 		return nil, simpleStatusOutput{}, err
 	}
 	msg := fmt.Sprintf("Reset %s to automatic selection", in.Group)
-	s.notify(model.MCPChangeProxies, "reset_proxy_group", msg)
+	s.notify(model.MCPChangeProxies, "reset_proxy_group", model.MCPChangeResetProxyGroup, model.MCPChangeFields{Group: in.Group})
 	return nil, simpleStatusOutput{OK: true, Message: msg}, nil
 }
 
@@ -226,7 +227,7 @@ func (s *Server) toolSetMode(ctx context.Context, _ *mcp.CallToolRequest, in set
 		return nil, simpleStatusOutput{}, err
 	}
 	msg := "Set outbound mode to " + mode
-	s.notify(model.MCPChangeMode, "set_mode", msg)
+	s.notify(model.MCPChangeMode, "set_mode", model.MCPChangeSetMode, model.MCPChangeFields{Mode: mode})
 	return nil, simpleStatusOutput{OK: true, Message: msg}, nil
 }
 
@@ -266,7 +267,7 @@ func (s *Server) toolUpsertCustomRules(ctx context.Context, _ *mcp.CallToolReque
 		return nil, upsertCustomRulesOutput{}, err
 	}
 	if added > 0 || updated > 0 {
-		s.notify(model.MCPChangeCustomRules, "upsert_custom_rules", fmt.Sprintf("Updated custom rules (+%d / ~%d)", added, updated))
+		s.notify(model.MCPChangeCustomRules, "upsert_custom_rules", model.MCPChangeUpsertCustomRules, model.MCPChangeFields{Added: added, Updated: updated})
 	}
 	return nil, upsertCustomRulesOutput{
 		Added:   added,
@@ -303,7 +304,7 @@ func (s *Server) toolDeleteCustomRules(ctx context.Context, _ *mcp.CallToolReque
 		return nil, deleteCustomRulesOutput{}, err
 	}
 	if deleted > 0 {
-		s.notify(model.MCPChangeCustomRules, "delete_custom_rules", fmt.Sprintf("Deleted %d custom rule(s)", deleted))
+		s.notify(model.MCPChangeCustomRules, "delete_custom_rules", model.MCPChangeDeleteCustomRules, model.MCPChangeFields{Count: deleted})
 	}
 	return nil, deleteCustomRulesOutput{Deleted: deleted, Rules: toCustomRuleDTOs(rules)}, nil
 }
@@ -323,7 +324,7 @@ func (s *Server) toolSetCustomRuleEnabled(ctx context.Context, _ *mcp.CallToolRe
 	if err != nil {
 		return nil, listCustomRulesOutput{}, err
 	}
-	s.notify(model.MCPChangeCustomRules, "set_custom_rule_enabled", "Toggled custom rule state")
+	s.notify(model.MCPChangeCustomRules, "set_custom_rule_enabled", model.MCPChangeSetCustomRuleEnabled, model.MCPChangeFields{})
 	return nil, listCustomRulesOutput{Rules: toCustomRuleDTOs(rules)}, nil
 }
 
@@ -340,7 +341,7 @@ func (s *Server) toolReorderCustomRules(ctx context.Context, _ *mcp.CallToolRequ
 	if err != nil {
 		return nil, listCustomRulesOutput{}, err
 	}
-	s.notify(model.MCPChangeCustomRules, "reorder_custom_rules", "Reordered custom rules")
+	s.notify(model.MCPChangeCustomRules, "reorder_custom_rules", model.MCPChangeReorderCustomRules, model.MCPChangeFields{})
 	return nil, listCustomRulesOutput{Rules: toCustomRuleDTOs(rules)}, nil
 }
 
@@ -362,7 +363,7 @@ func (s *Server) toolUpdateFakeIPExceptions(ctx context.Context, _ *mcp.CallTool
 	if err != nil {
 		return nil, stringListOutput{}, err
 	}
-	s.notify(model.MCPChangeFakeIP, "update_fakeip_exceptions", "Updated Fake-IP exceptions")
+	s.notify(model.MCPChangeFakeIP, "update_fakeip_exceptions", model.MCPChangeUpdateFakeIP, model.MCPChangeFields{})
 	return nil, stringListOutput{Entries: updated}, nil
 }
 
@@ -374,7 +375,7 @@ func (s *Server) toolUpdateProxyBypass(ctx context.Context, _ *mcp.CallToolReque
 	if err != nil {
 		return nil, stringListOutput{}, err
 	}
-	s.notify(model.MCPChangeProxyBypass, "update_proxy_bypass", "Updated system proxy bypass list")
+	s.notify(model.MCPChangeProxyBypass, "update_proxy_bypass", model.MCPChangeUpdateProxyBypass, model.MCPChangeFields{})
 	return nil, stringListOutput{Entries: updated}, nil
 }
 
@@ -390,7 +391,7 @@ func (s *Server) toolSetProxyPort(ctx context.Context, _ *mcp.CallToolRequest, i
 		return nil, simpleStatusOutput{}, err
 	}
 	msg := fmt.Sprintf("Moved proxy port to %d", in.Port)
-	s.notify(model.MCPChangePort, "set_proxy_port", msg)
+	s.notify(model.MCPChangePort, "set_proxy_port", model.MCPChangeSetProxyPort, model.MCPChangeFields{Port: in.Port})
 	return nil, simpleStatusOutput{OK: true, Message: msg}, nil
 }
 
@@ -406,7 +407,7 @@ func (s *Server) toolUseSubscription(ctx context.Context, _ *mcp.CallToolRequest
 		return nil, simpleStatusOutput{}, err
 	}
 	msg := "Switched active subscription"
-	s.notify(model.MCPChangeSubscriptions, "use_subscription", msg)
+	s.notify(model.MCPChangeSubscriptions, "use_subscription", model.MCPChangeUseSubscription, model.MCPChangeFields{})
 	return nil, simpleStatusOutput{OK: true, Message: msg}, nil
 }
 
@@ -429,7 +430,7 @@ func (s *Server) toolUpdateSubscriptionMeta(ctx context.Context, _ *mcp.CallTool
 	if err != nil {
 		return nil, subscriptionSummaryDTO{}, err
 	}
-	s.notify(model.MCPChangeSubscriptions, "update_subscription_meta", "Updated subscription "+summary.Name)
+	s.notify(model.MCPChangeSubscriptions, "update_subscription_meta", model.MCPChangeUpdateSubscription, model.MCPChangeFields{Name: summary.Name})
 	return nil, toSubscriptionDTO(summary), nil
 }
 
@@ -453,7 +454,7 @@ func (s *Server) toolRefreshSubscriptions(ctx context.Context, _ *mcp.CallToolRe
 	if err != nil {
 		return nil, simpleStatusOutput{}, err
 	}
-	s.notify(model.MCPChangeSubscriptions, "refresh_subscriptions", msg)
+	s.notify(model.MCPChangeSubscriptions, "refresh_subscriptions", model.MCPChangeRefreshSubscriptions, model.MCPChangeFields{All: id == ""})
 	return nil, simpleStatusOutput{OK: true, Message: msg}, nil
 }
 
@@ -473,7 +474,7 @@ func (s *Server) toolUpdateProviders(ctx context.Context, _ *mcp.CallToolRequest
 			return nil, simpleStatusOutput{}, err
 		}
 		msg := fmt.Sprintf("Updated %s provider %s", kind, name)
-		s.notify(model.MCPChangeProviders, "update_providers", msg)
+		s.notify(model.MCPChangeProviders, "update_providers", model.MCPChangeUpdateProviders, model.MCPChangeFields{Kind: kind, Name: name})
 		return nil, simpleStatusOutput{OK: true, Message: msg}, nil
 	}
 	providers, err := s.deps.RuleInspect.ListProviders(ctx)
@@ -484,7 +485,7 @@ func (s *Server) toolUpdateProviders(ctx context.Context, _ *mcp.CallToolRequest
 		return nil, simpleStatusOutput{}, err
 	}
 	msg := fmt.Sprintf("Updated %d provider(s)", len(providers))
-	s.notify(model.MCPChangeProviders, "update_providers", msg)
+	s.notify(model.MCPChangeProviders, "update_providers", model.MCPChangeUpdateProviders, model.MCPChangeFields{Count: len(providers)})
 	return nil, simpleStatusOutput{OK: true, Message: msg}, nil
 }
 
@@ -618,13 +619,13 @@ func (s *Server) toolUpdateSettings(_ context.Context, _ *mcp.CallToolRequest, i
 	if err != nil {
 		return nil, safeSettingsDTO{}, err
 	}
-	s.notify(model.MCPChangeSettings, "update_settings", "Updated Hop preferences")
+	s.notify(model.MCPChangeSettings, "update_settings", model.MCPChangeUpdateSettings, model.MCPChangeFields{})
 	return nil, safeSettingsDTO{
 		Appearance:              string(next.Appearance),
 		Theme:                   string(next.Theme),
 		Language:                string(next.Language),
 		DelayTimeoutSeconds:     next.DelayTimeoutSeconds,
-		DelayTestURL:            next.DelayTestURL,
+		DelayTestURL:            service.DelayTestURL(next),
 		SubscriptionUpdateHours: next.SubscriptionUpdateHours,
 		MenuBarSpeed:            next.MenuBarSpeed,
 		WindowClarity:           next.WindowClarity,

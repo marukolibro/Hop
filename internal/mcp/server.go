@@ -168,6 +168,10 @@ type Server struct {
 
 // NewServer creates a stopped MCP server wired to deps.
 func NewServer(deps Deps, verifyToken func(string) bool, onChange func(model.MCPChangeEvent)) *Server {
+	deps.AppVersion = strings.TrimSpace(deps.AppVersion)
+	if deps.AppVersion == "" {
+		deps.AppVersion = "dev"
+	}
 	s := &Server{
 		deps:        deps,
 		verifyToken: verifyToken,
@@ -330,12 +334,12 @@ func (s *Server) requireConfigure() error {
 	return nil
 }
 
-func (s *Server) notify(kind model.MCPChangeKind, tool string, summary string) {
+func (s *Server) notify(kind model.MCPChangeKind, tool string, action model.MCPChangeAction, fields model.MCPChangeFields) {
 	s.onChangeMu.RLock()
 	fn := s.onChange
 	s.onChangeMu.RUnlock()
 	if fn != nil {
-		fn(model.MCPChangeEvent{Kind: kind, Tool: tool, Summary: summary})
+		fn(model.MCPChangeEvent{Kind: kind, Tool: tool, Action: action, Fields: fields})
 	}
 }
 
