@@ -1263,5 +1263,36 @@
   },
   "actionExportRules": "Couldn't export rules",
   "actionImportRules": "Couldn't import rules",
-  "actionOpenUrl": "Couldn't import subscription link"
+  "actionOpenUrl": "Couldn't import subscription link",
+  "settingsMcp": "AI assistant (MCP)",
+  "mcpEnable": "Local MCP server",
+  "mcpEnableNote": "Lets local agents inspect and configure Hop via Streamable HTTP (127.0.0.1 only).",
+  "mcpAccess": "Access level",
+  "mcpModeReadOnly": "Read-only",
+  "mcpModeConfigure": "Configure",
+  "mcpModeReadOnlyNote": "Agents can inspect status, rules, nodes, connections, and run delay or unlock checks.",
+  "mcpModeConfigureNote": "Agents can also adjust rules, nodes, mode, exceptions, port, subscriptions, and preferences.",
+  "mcpEndpoint": "Endpoint",
+  "mcpEndpointNote": "Streamable HTTP endpoint bound to loopback only.",
+  "mcpToken": "Access token",
+  "mcpTokenNote": "Sent as Authorization: Bearer and stored with owner-only permissions.",
+  "mcpResetToken": "Reset",
+  "mcpTokenResetDone": "Access token reset; reconnect existing agents.",
+  "mcpConnect": "Quick setup",
+  "mcpConnectNote": "Copies credentials confidentially for Claude Code or JSON-based MCP clients.",
+  "mcpCopyJson": "Copy JSON",
+  "mcpCopyClaude": "Copy Claude Code",
+  "mcpJsonCopied": "Copied MCP JSON config",
+  "mcpClaudeCopied": "Copied Claude Code command",
+  "mcpBoundaryNote": "System proxy, TUN, LAN sharing, subscription links, and public exit IP are never exposed.",
+  "mcpChangedToast": "Updated via MCP: {summary}",
+  "@mcpChangedToast": {
+    "placeholders": {
+      "summary": {
+        "type": "String"
+      }
+    }
+  },
+  "actionMcp": "Couldn't update the MCP server",
+  "actionCopyMcpToken": "Couldn't copy MCP credentials"
 }

@@ -490,6 +490,64 @@ func (s *SubscriptionService) editLocal(ctx context.Context, entries []model.Sub
 	return s.switchCore(ctx, config, previous, entries, activeID, entry.ID, entry.Raw)
 }
 
+// UpdateMeta changes a stored profile's name and/or rule source without
+// reading or returning its link or raw body, returning the redacted summary.
+func (s *SubscriptionService) UpdateMeta(ctx context.Context, id string, name *string, rules *model.RuleSource) (model.SubscriptionSummary, error) {
+	if name == nil && rules == nil {
+		return model.SubscriptionSummary{}, errors.New("specify name, rules, or both")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	entries, activeID, err := s.store.Entries()
+	if err != nil {
+		return model.SubscriptionSummary{}, err
+	}
+	index := entryIndex(entries, id)
+	if index < 0 {
+		return model.SubscriptionSummary{}, unknownSubscription(id)
+	}
+	entry := entries[index]
+	nextName := entry.Name
+	if name != nil {
+		trimmed := strings.TrimSpace(*name)
+		if trimmed == "" {
+			return model.SubscriptionSummary{}, errors.New("subscription name cannot be empty")
+		}
+		nextName = trimmed
+	}
+	nextRules := entry.Rules
+	if rules != nil {
+		if !slices.Contains(RuleSources, *rules) {
+			return model.SubscriptionSummary{}, fmt.Errorf("unknown rule source %q", *rules)
+		}
+		nextRules = *rules
+	}
+	input := model.SubscriptionInput{
+		Source: entry.Source,
+		Name:   nextName,
+		URL:    entry.URL,
+		Rules:  nextRules,
+	}
+	if entry.Source == model.SourceLocal {
+		if err := s.editLocal(ctx, entries, index, activeID, input); err != nil {
+			return model.SubscriptionSummary{}, err
+		}
+	} else {
+		if err := s.editStored(ctx, entries, index, activeID, input); err != nil {
+			return model.SubscriptionSummary{}, err
+		}
+	}
+	refreshed, _, err := s.store.Entries()
+	if err != nil {
+		return model.SubscriptionSummary{}, err
+	}
+	idx := entryIndex(refreshed, id)
+	if idx < 0 {
+		return model.SubscriptionSummary{}, unknownSubscription(id)
+	}
+	return summarize(refreshed[idx])
+}
+
 // Use makes the core run the stored subscription id. Switching is offline: it
 // runs exactly the body that was kept.
 func (s *SubscriptionService) Use(ctx context.Context, id string) error {

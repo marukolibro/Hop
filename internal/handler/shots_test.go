@@ -379,6 +379,23 @@ func TestShots(t *testing.T) {
 				})
 			})
 		}, dark, width, 860, false)
+		mcpShot := shotDashboard(names, pageSettings)
+		mcpShot.mcp = newMCPUIState(model.MCPStatus{
+			Enabled:  true,
+			Running:  true,
+			Mode:     model.MCPModeConfigure,
+			Endpoint: "http://127.0.0.1:19095/mcp",
+			Token:    "0123456789abcdef0123456789abcdef9f3a",
+		})
+		shotRender(t, filepath.Join(dir, "settings-mcp-"+scheme+".png"), func(c *ui.Context) {
+			c.SetTheme(mcpShot.windowTheme(c))
+			t := c.Theme()
+			ui.Column(c).Fill().Background(t.Background).Padding(24).Justify(ui.Start).AlignItems(ui.Center).Children(func() {
+				ui.Column(c).Width(settingsWidth).Children(func() {
+					settingsGroup(c, t, "AI assistant (MCP)", mcpShot.mcpRows(c, t)...)
+				})
+			})
+		}, dark, width, 620, false)
 		window("add-rule", pageActivity, func(d *Dashboard) { d.openRuleEditorFor(d.connections.data.Active[2]) })
 		window("add-rule-group", pageSettings, func(d *Dashboard) {
 			d.openRuleEditor()

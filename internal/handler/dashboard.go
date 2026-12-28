@@ -92,6 +92,13 @@ type LANService interface {
 	ResetAccount(ctx context.Context) error
 }
 
+// MCPService manages Hop's local Streamable HTTP MCP server.
+type MCPService interface {
+	Status() model.MCPStatus
+	Apply(ctx context.Context, enabled bool, mode model.MCPMode) (model.MCPStatus, error)
+	ResetToken(ctx context.Context) (model.MCPStatus, error)
+}
+
 // PortService changes the port Hop's proxy listens on.
 type PortService interface {
 	Current() int
@@ -250,6 +257,7 @@ type Services struct {
 	Unlock UnlockService
 	LAN    LANService
 	Port   PortService
+	MCP    MCPService
 }
 
 // Updater runs fn on the window's UI thread, as mygo.Window does.
@@ -387,6 +395,7 @@ type Dashboard struct {
 	tun          tunState
 	lan          lanUIState
 	port         portUIState
+	mcp          mcpUIState
 	recovery     recoveryState
 	// autoBusy is set while the background check refreshes what is due; it
 	// locks the controls like any other mutation.
@@ -558,6 +567,9 @@ func NewDashboard(services Services, proxyHost string, settings model.Settings, 
 	if services.AppUpdate != nil {
 		d.appUpdate.enabled = services.AppUpdate.Enabled()
 		d.appUpdate.disabledReason = services.AppUpdate.DisabledReason()
+	}
+	if services.MCP != nil {
+		d.mcp = newMCPUIState(services.MCP.Status())
 	}
 	d.logs.list.FollowEnd = true
 	d.winVisible.Store(true)
@@ -1239,6 +1251,8 @@ var (
 	actionTunOff              = action{"tun-off", locales.ActionTunOff}
 	actionUninstallHelper     = action{"uninstall-helper", locales.ActionUninstallHelper}
 	actionCopyLANPassword     = action{"copy-lan-password", locales.ActionCopyLanPassword}
+	actionMCP                 = action{"mcp", locales.ActionMcp}
+	actionCopyMCPToken        = action{"copy-mcp-token", locales.ActionCopyMcpToken}
 )
 
 // View builds one frame of the main window.

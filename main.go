@@ -21,6 +21,7 @@ import (
 
 	"hop/config"
 	"hop/internal/handler"
+	"hop/internal/mcp"
 	"hop/internal/repository/appupdate"
 	"hop/internal/repository/corerelease"
 	"hop/internal/repository/corestore"
@@ -29,6 +30,7 @@ import (
 	"hop/internal/repository/helper"
 	"hop/internal/repository/lan"
 	"hop/internal/repository/logfile"
+	"hop/internal/repository/mcpauth"
 	"hop/internal/repository/mihomo"
 	"hop/internal/repository/procmem"
 	"hop/internal/repository/profile"
@@ -306,10 +308,18 @@ func run() (err error) {
 	// only after finish, so the old core and proxy must be released here for
 	// the new instance to find their ports free. The defer covers a Run that
 	// returns without finish (and an early error after a helper core started).
-	var releaseOnce sync.Once
+	var (
+		releaseOnce sync.Once
+		mcpService  *service.MCPService
+	)
 	release := func() {
 		releaseOnce.Do(func() {
 			releaseCtx, releaseDone := context.WithTimeout(context.Background(), quitReleaseTimeout)
+			if mcpService != nil {
+				if err := mcpService.Shutdown(releaseCtx); err != nil {
+					slog.Warn("could not stop local MCP server at quit", "error", err)
+				}
+			}
 			if err := systemProxy.Disable(releaseCtx); err != nil {
 				slog.Error("could not clear the system proxy at quit", "error", err)
 			}
@@ -340,17 +350,52 @@ func run() (err error) {
 		slog.Error("could not start the core under the helper; running Hop's own core", "error", helperErr)
 	}
 	portService := service.NewMixedPortService(portState, store, mihomo.PortProbe{}, profiles, systemProxy, runner, ownPorts)
-	dashboard := handler.NewDashboard(handler.Services{
-		Proxies:       service.NewProxyService(client),
+	proxyService := service.NewProxyService(client)
+	modeService := service.NewModeService(client, store)
+	modeService.SetRuntimeLocker(profiles)
+	monitorService := service.NewMonitorService(client, procmem.Reader{})
+	ruleInspectService := service.NewRuleInspectService(client)
+	unlockService := service.NewUnlockService(unlockRouted(portState, client))
+
+	mcpTokenState := service.NewMCPTokenState()
+	mcpServer := mcp.NewServer(mcp.Deps{
+		Proxies:       proxyService,
+		Modes:         modeService,
 		Subscriptions: profiles,
-		Modes:         service.NewModeService(client, store),
-		Monitor:       service.NewMonitorService(client, procmem.Reader{}),
+		Rules:         customRulesService,
+		RuleInspect:   ruleInspectService,
+		Monitor:       monitorService,
+		Traffic:       traffic,
+		Core:          coreService,
+		Settings:      settingsService,
+		Geodata:       geodataService,
+		FakeIP:        fakeIPService,
+		SystemProxy:   systemProxy,
+		Tun:           tun,
+		Unlock:        unlockService,
+		LAN:           lanService,
+		Port:          portService,
+		AppVersion:    appVersion,
+		IsDev:         instance.IsDev,
+		ProxyHost:     bindAddress,
+		GOOS:          runtime.GOOS,
+	}, mcpTokenState.Verify, nil)
+	mcpService = service.NewMCPService(mcpauth.NewStore(cfg.AppDir), mcpTokenState, mcpServer, cfg.MCPAddr)
+	if err := mcpService.Startup(ctx, userSettings.MCPEnabled, userSettings.MCPMode); err != nil {
+		slog.Error("could not prepare local MCP server", "error", err)
+	}
+
+	dashboard := handler.NewDashboard(handler.Services{
+		Proxies:       proxyService,
+		Subscriptions: profiles,
+		Modes:         modeService,
+		Monitor:       monitorService,
 		Traffic:       traffic,
 		Core:          coreService,
 		Settings:      settingsService,
 		Geodata:       geodataService,
 		Rules:         customRulesService,
-		RuleInspect:   service.NewRuleInspectService(client),
+		RuleInspect:   ruleInspectService,
 		FakeIP:        fakeIPService,
 		AppUpdate:     appUpdateService,
 		SystemProxy:   systemProxy,
@@ -360,10 +405,12 @@ func run() (err error) {
 		LogDir:        cfg.LogDir,
 		ExitIP:        service.NewExitIPService(exitip.NewClient(exitip.TraceURL, hopProxyClient(portState))),
 		Place:         service.NewPlaceService(zoneinfo.New()),
-		Unlock:        service.NewUnlockService(unlockRouted(portState, client)),
+		Unlock:        unlockService,
 		LAN:           lanService,
 		Port:          portService,
+		MCP:           mcpService,
 	}, bindAddress, userSettings, appVersion)
+	mcpServer.SetOnChange(dashboard.HandleMCPChange)
 	dashboard.SetDevInstance(instance.IsDev)
 	// The dashboard hears what supervision does after a crash before the
 	// core starts, so the first crash cannot go unreported.

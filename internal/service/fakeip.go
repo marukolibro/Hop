@@ -136,6 +136,43 @@ func (s *FakeIPExceptionsService) Save(ctx context.Context, names []string) erro
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.saveLocked(ctx, normalized)
+}
+
+// Update atomically adds/removes entries or replaces the whole list.
+func (s *FakeIPExceptionsService) Update(ctx context.Context, add []string, remove []string, replace *[]string) ([]string, error) {
+	if replace != nil && (len(add) > 0 || len(remove) > 0) {
+		return nil, errors.New("replace cannot be combined with add or remove")
+	}
+	if replace == nil && len(add) == 0 && len(remove) == 0 {
+		return nil, errors.New("specify add, remove, or replace")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var candidate []string
+	if replace != nil {
+		candidate = slices.Clone(*replace)
+	} else {
+		candidate = s.state.Get()
+		for _, r := range remove {
+			drop := strings.ToLower(strings.TrimSpace(r))
+			candidate = slices.DeleteFunc(candidate, func(existing string) bool {
+				return strings.EqualFold(existing, drop)
+			})
+		}
+		candidate = append(candidate, add...)
+	}
+	normalized, err := NormalizeFakeIPExceptions(candidate)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.saveLocked(ctx, normalized); err != nil {
+		return nil, err
+	}
+	return normalized, nil
+}
+
+func (s *FakeIPExceptionsService) saveLocked(ctx context.Context, normalized []string) error {
 	previous := s.state.Get()
 	if err := s.store.SaveFakeIPExceptions(normalized); err != nil {
 		return err

@@ -2,13 +2,20 @@ package service
 
 import (
 	"context"
+	"slices"
 	"sort"
+	"strings"
+	"sync"
+	"sync/atomic"
 
 	"hop/internal/model"
 )
 
+const recentLogsLimit = 1000
+
 // MonitorCore streams what the core is doing.
 type MonitorCore interface {
+	Connections(ctx context.Context) (model.Connections, error)
 	StreamConnections(ctx context.Context, handle func(model.Connections)) error
 	CloseConnection(ctx context.Context, id string) error
 	CloseAllConnections(ctx context.Context) error
@@ -23,14 +30,22 @@ type ProcessMemory interface {
 
 // MonitorService shows the core's connections, log and memory, and Hop's.
 type MonitorService struct {
-	core MonitorCore
-	self ProcessMemory
+	core       MonitorCore
+	self       ProcessMemory
+	logMu      sync.Mutex
+	recentLogs []model.LogEntry
+	latestMem  atomic.Pointer[model.Memory]
 }
 
 // NewMonitorService returns a service backed by core, reading Hop's own
 // memory through self.
 func NewMonitorService(core MonitorCore, self ProcessMemory) *MonitorService {
 	return &MonitorService{core: core, self: self}
+}
+
+// Connections returns a single snapshot of the core's connection table.
+func (s *MonitorService) Connections(ctx context.Context) (model.Connections, error) {
+	return s.core.Connections(ctx)
 }
 
 // WatchConnections calls handle with each connection table snapshot until ctx
@@ -53,7 +68,63 @@ func (s *MonitorService) CloseAllConnections(ctx context.Context) error {
 // WatchLogs calls handle for every log line at level or above until ctx is
 // done or the stream fails.
 func (s *MonitorService) WatchLogs(ctx context.Context, level string, handle func(model.LogEntry)) error {
-	return s.core.StreamLogs(ctx, level, handle)
+	return s.core.StreamLogs(ctx, level, func(entry model.LogEntry) {
+		s.recordLog(entry)
+		handle(entry)
+	})
+}
+
+func (s *MonitorService) recordLog(entry model.LogEntry) {
+	s.logMu.Lock()
+	defer s.logMu.Unlock()
+	s.recentLogs = AppendLogs(s.recentLogs, []model.LogEntry{entry}, recentLogsLimit)
+}
+
+// RecentLogs returns up to limit newest buffered core log entries matching the
+// minimum level (debug/info/warning/error) and optional case-insensitive query.
+func (s *MonitorService) RecentLogs(minLevel string, query string, limit int) []model.LogEntry {
+	if limit <= 0 {
+		return nil
+	}
+	levels := levelsAtOrAbove(minLevel)
+	needle := strings.ToLower(strings.TrimSpace(query))
+	s.logMu.Lock()
+	snapshot := slices.Clone(s.recentLogs)
+	s.logMu.Unlock()
+	var matched []model.LogEntry
+	for i := len(snapshot) - 1; i >= 0 && len(matched) < limit; i-- {
+		e := snapshot[i]
+		if !slices.Contains(levels, e.Level) {
+			continue
+		}
+		if needle != "" && !strings.Contains(strings.ToLower(e.Message), needle) {
+			continue
+		}
+		matched = append(matched, e)
+	}
+	slices.Reverse(matched)
+	return matched
+}
+
+func levelsAtOrAbove(minLevel string) []string {
+	switch strings.ToLower(strings.TrimSpace(minLevel)) {
+	case model.LogDebug:
+		return []string{model.LogDebug, model.LogInfo, model.LogWarning, model.LogError}
+	case model.LogWarning:
+		return []string{model.LogWarning, model.LogError}
+	case model.LogError:
+		return []string{model.LogError}
+	default:
+		return []string{model.LogInfo, model.LogWarning, model.LogError}
+	}
+}
+
+// LatestMemory returns the most recent memory sample recorded by WatchMemory.
+func (s *MonitorService) LatestMemory() (model.Memory, bool) {
+	if mem := s.latestMem.Load(); mem != nil {
+		return *mem, true
+	}
+	return model.Memory{}, false
 }
 
 // NewestFirst returns conns with the most recent connection first. The
@@ -121,7 +192,9 @@ func (s *MonitorService) WatchMemory(ctx context.Context, handle func(model.Memo
 			cancel()
 			return
 		}
-		handle(model.Memory{App: app, Core: core})
+		sample := model.Memory{App: app, Core: core}
+		s.latestMem.Store(&sample)
+		handle(sample)
 	})
 	if readErr != nil {
 		return readErr

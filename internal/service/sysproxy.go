@@ -117,6 +117,43 @@ func (s *SystemProxyService) SaveBypass(ctx context.Context, entries []string) e
 	}
 	s.applyMu.Lock()
 	defer s.applyMu.Unlock()
+	return s.saveBypassLocked(ctx, normalized)
+}
+
+// UpdateBypass atomically adds/removes entries or replaces the extra bypass list.
+func (s *SystemProxyService) UpdateBypass(ctx context.Context, add []string, remove []string, replace *[]string) ([]string, error) {
+	if replace != nil && (len(add) > 0 || len(remove) > 0) {
+		return nil, errors.New("replace cannot be combined with add or remove")
+	}
+	if replace == nil && len(add) == 0 && len(remove) == 0 {
+		return nil, errors.New("specify add, remove, or replace")
+	}
+	s.applyMu.Lock()
+	defer s.applyMu.Unlock()
+	var candidate []string
+	if replace != nil {
+		candidate = slices.Clone(*replace)
+	} else {
+		candidate = s.BypassList()
+		for _, r := range remove {
+			drop := strings.ToLower(strings.TrimSpace(r))
+			candidate = slices.DeleteFunc(candidate, func(existing string) bool {
+				return strings.EqualFold(existing, drop)
+			})
+		}
+		candidate = append(candidate, add...)
+	}
+	normalized, err := NormalizeProxyBypass(candidate)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.saveBypassLocked(ctx, normalized); err != nil {
+		return nil, err
+	}
+	return normalized, nil
+}
+
+func (s *SystemProxyService) saveBypassLocked(ctx context.Context, normalized []string) error {
 	previous := s.BypassList()
 	if s.bypassStore != nil {
 		if err := s.bypassStore.SaveProxyBypass(normalized); err != nil {

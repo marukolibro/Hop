@@ -5745,3 +5745,243 @@ func ActionOpenUrl() string { return In(i18n.Locale()).ActionOpenUrl() }
 func (msgs Messages) ActionOpenUrl() string {
 	return Catalog.Format(msgs.locale, "actionOpenUrl", nil)
 }
+
+// SettingsMcp says "AI assistant (MCP)"
+// in the language the app shows.
+func SettingsMcp() string { return In(i18n.Locale()).SettingsMcp() }
+
+// SettingsMcp says "AI assistant (MCP)"
+// in the language of msgs.
+func (msgs Messages) SettingsMcp() string {
+	return Catalog.Format(msgs.locale, "settingsMcp", nil)
+}
+
+// McpEnable says "Local MCP server"
+// in the language the app shows.
+func McpEnable() string { return In(i18n.Locale()).McpEnable() }
+
+// McpEnable says "Local MCP server"
+// in the language of msgs.
+func (msgs Messages) McpEnable() string {
+	return Catalog.Format(msgs.locale, "mcpEnable", nil)
+}
+
+// McpEnableNote says "Lets local agents inspect and configure Hop via Streamable HTTP (127.0.0.1 only)."
+// in the language the app shows.
+func McpEnableNote() string { return In(i18n.Locale()).McpEnableNote() }
+
+// McpEnableNote says "Lets local agents inspect and configure Hop via Streamable HTTP (127.0.0.1 only)."
+// in the language of msgs.
+func (msgs Messages) McpEnableNote() string {
+	return Catalog.Format(msgs.locale, "mcpEnableNote", nil)
+}
+
+// McpAccess says "Access level"
+// in the language the app shows.
+func McpAccess() string { return In(i18n.Locale()).McpAccess() }
+
+// McpAccess says "Access level"
+// in the language of msgs.
+func (msgs Messages) McpAccess() string {
+	return Catalog.Format(msgs.locale, "mcpAccess", nil)
+}
+
+// McpModeReadOnly says "Read-only"
+// in the language the app shows.
+func McpModeReadOnly() string { return In(i18n.Locale()).McpModeReadOnly() }
+
+// McpModeReadOnly says "Read-only"
+// in the language of msgs.
+func (msgs Messages) McpModeReadOnly() string {
+	return Catalog.Format(msgs.locale, "mcpModeReadOnly", nil)
+}
+
+// McpModeConfigure says "Configure"
+// in the language the app shows.
+func McpModeConfigure() string { return In(i18n.Locale()).McpModeConfigure() }
+
+// McpModeConfigure says "Configure"
+// in the language of msgs.
+func (msgs Messages) McpModeConfigure() string {
+	return Catalog.Format(msgs.locale, "mcpModeConfigure", nil)
+}
+
+// McpModeReadOnlyNote says "Agents can inspect status, rules, nodes, connections, and run delay or unlock checks."
+// in the language the app shows.
+func McpModeReadOnlyNote() string { return In(i18n.Locale()).McpModeReadOnlyNote() }
+
+// McpModeReadOnlyNote says "Agents can inspect status, rules, nodes, connections, and run delay or unlock checks."
+// in the language of msgs.
+func (msgs Messages) McpModeReadOnlyNote() string {
+	return Catalog.Format(msgs.locale, "mcpModeReadOnlyNote", nil)
+}
+
+// McpModeConfigureNote says "Agents can also adjust rules, nodes, mode, exceptions, port, subscriptions, and preferences."
+// in the language the app shows.
+func McpModeConfigureNote() string { return In(i18n.Locale()).McpModeConfigureNote() }
+
+// McpModeConfigureNote says "Agents can also adjust rules, nodes, mode, exceptions, port, subscriptions, and preferences."
+// in the language of msgs.
+func (msgs Messages) McpModeConfigureNote() string {
+	return Catalog.Format(msgs.locale, "mcpModeConfigureNote", nil)
+}
+
+// McpEndpoint says "Endpoint"
+// in the language the app shows.
+func McpEndpoint() string { return In(i18n.Locale()).McpEndpoint() }
+
+// McpEndpoint says "Endpoint"
+// in the language of msgs.
+func (msgs Messages) McpEndpoint() string {
+	return Catalog.Format(msgs.locale, "mcpEndpoint", nil)
+}
+
+// McpEndpointNote says "Streamable HTTP endpoint bound to loopback only."
+// in the language the app shows.
+func McpEndpointNote() string { return In(i18n.Locale()).McpEndpointNote() }
+
+// McpEndpointNote says "Streamable HTTP endpoint bound to loopback only."
+// in the language of msgs.
+func (msgs Messages) McpEndpointNote() string {
+	return Catalog.Format(msgs.locale, "mcpEndpointNote", nil)
+}
+
+// McpToken says "Access token"
+// in the language the app shows.
+func McpToken() string { return In(i18n.Locale()).McpToken() }
+
+// McpToken says "Access token"
+// in the language of msgs.
+func (msgs Messages) McpToken() string {
+	return Catalog.Format(msgs.locale, "mcpToken", nil)
+}
+
+// McpTokenNote says "Sent as Authorization: Bearer and stored with owner-only permissions."
+// in the language the app shows.
+func McpTokenNote() string { return In(i18n.Locale()).McpTokenNote() }
+
+// McpTokenNote says "Sent as Authorization: Bearer and stored with owner-only permissions."
+// in the language of msgs.
+func (msgs Messages) McpTokenNote() string {
+	return Catalog.Format(msgs.locale, "mcpTokenNote", nil)
+}
+
+// McpResetToken says "Reset"
+// in the language the app shows.
+func McpResetToken() string { return In(i18n.Locale()).McpResetToken() }
+
+// McpResetToken says "Reset"
+// in the language of msgs.
+func (msgs Messages) McpResetToken() string {
+	return Catalog.Format(msgs.locale, "mcpResetToken", nil)
+}
+
+// McpTokenResetDone says "Access token reset; reconnect existing agents."
+// in the language the app shows.
+func McpTokenResetDone() string { return In(i18n.Locale()).McpTokenResetDone() }
+
+// McpTokenResetDone says "Access token reset; reconnect existing agents."
+// in the language of msgs.
+func (msgs Messages) McpTokenResetDone() string {
+	return Catalog.Format(msgs.locale, "mcpTokenResetDone", nil)
+}
+
+// McpConnect says "Quick setup"
+// in the language the app shows.
+func McpConnect() string { return In(i18n.Locale()).McpConnect() }
+
+// McpConnect says "Quick setup"
+// in the language of msgs.
+func (msgs Messages) McpConnect() string {
+	return Catalog.Format(msgs.locale, "mcpConnect", nil)
+}
+
+// McpConnectNote says "Copies credentials confidentially for Claude Code or JSON-based MCP clients."
+// in the language the app shows.
+func McpConnectNote() string { return In(i18n.Locale()).McpConnectNote() }
+
+// McpConnectNote says "Copies credentials confidentially for Claude Code or JSON-based MCP clients."
+// in the language of msgs.
+func (msgs Messages) McpConnectNote() string {
+	return Catalog.Format(msgs.locale, "mcpConnectNote", nil)
+}
+
+// McpCopyJson says "Copy JSON"
+// in the language the app shows.
+func McpCopyJson() string { return In(i18n.Locale()).McpCopyJson() }
+
+// McpCopyJson says "Copy JSON"
+// in the language of msgs.
+func (msgs Messages) McpCopyJson() string {
+	return Catalog.Format(msgs.locale, "mcpCopyJson", nil)
+}
+
+// McpCopyClaude says "Copy Claude Code"
+// in the language the app shows.
+func McpCopyClaude() string { return In(i18n.Locale()).McpCopyClaude() }
+
+// McpCopyClaude says "Copy Claude Code"
+// in the language of msgs.
+func (msgs Messages) McpCopyClaude() string {
+	return Catalog.Format(msgs.locale, "mcpCopyClaude", nil)
+}
+
+// McpJsonCopied says "Copied MCP JSON config"
+// in the language the app shows.
+func McpJsonCopied() string { return In(i18n.Locale()).McpJsonCopied() }
+
+// McpJsonCopied says "Copied MCP JSON config"
+// in the language of msgs.
+func (msgs Messages) McpJsonCopied() string {
+	return Catalog.Format(msgs.locale, "mcpJsonCopied", nil)
+}
+
+// McpClaudeCopied says "Copied Claude Code command"
+// in the language the app shows.
+func McpClaudeCopied() string { return In(i18n.Locale()).McpClaudeCopied() }
+
+// McpClaudeCopied says "Copied Claude Code command"
+// in the language of msgs.
+func (msgs Messages) McpClaudeCopied() string {
+	return Catalog.Format(msgs.locale, "mcpClaudeCopied", nil)
+}
+
+// McpBoundaryNote says "System proxy, TUN, LAN sharing, subscription links, and public exit IP are never exposed."
+// in the language the app shows.
+func McpBoundaryNote() string { return In(i18n.Locale()).McpBoundaryNote() }
+
+// McpBoundaryNote says "System proxy, TUN, LAN sharing, subscription links, and public exit IP are never exposed."
+// in the language of msgs.
+func (msgs Messages) McpBoundaryNote() string {
+	return Catalog.Format(msgs.locale, "mcpBoundaryNote", nil)
+}
+
+// McpChangedToast says "Updated via MCP: {summary}"
+// in the language the app shows.
+func McpChangedToast(summary string) string { return In(i18n.Locale()).McpChangedToast(summary) }
+
+// McpChangedToast says "Updated via MCP: {summary}"
+// in the language of msgs.
+func (msgs Messages) McpChangedToast(summary string) string {
+	return Catalog.Format(msgs.locale, "mcpChangedToast", map[string]any{"summary": summary})
+}
+
+// ActionMcp says "Couldn't update the MCP server"
+// in the language the app shows.
+func ActionMcp() string { return In(i18n.Locale()).ActionMcp() }
+
+// ActionMcp says "Couldn't update the MCP server"
+// in the language of msgs.
+func (msgs Messages) ActionMcp() string {
+	return Catalog.Format(msgs.locale, "actionMcp", nil)
+}
+
+// ActionCopyMcpToken says "Couldn't copy MCP credentials"
+// in the language the app shows.
+func ActionCopyMcpToken() string { return In(i18n.Locale()).ActionCopyMcpToken() }
+
+// ActionCopyMcpToken says "Couldn't copy MCP credentials"
+// in the language of msgs.
+func (msgs Messages) ActionCopyMcpToken() string {
+	return Catalog.Format(msgs.locale, "actionCopyMcpToken", nil)
+}

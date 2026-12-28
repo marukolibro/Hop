@@ -50,6 +50,8 @@ type Instance struct {
 	// NodeDNSAddr is the core's own DNS listener, used only to look up
 	// nodes' servers when a subscription sends them through its hosts.
 	NodeDNSAddr string
+	// MCPAddr is host:port of Hop's optional local Streamable HTTP MCP server.
+	MCPAddr string
 	// UsesHelper says this instance may drive the machine's privileged
 	// helper. There is one helper per machine, so only the installed Hop
 	// does: another instance would stop or replace the core under it.
@@ -64,8 +66,8 @@ type Instance struct {
 // Release is the installed Hop. Development is the isolated build run by
 // mygo dev or with HOP_INSTANCE=dev.
 var (
-	Release     = Instance{AppDirName: "hop", MixedPort: 17890, ControllerAddr: "127.0.0.1:19090", NodeDNSAddr: "127.0.0.1:17853", UsesHelper: true}
-	Development = Instance{AppDirName: "hop-dev", MixedPort: 17892, ControllerAddr: "127.0.0.1:19092", NodeDNSAddr: "127.0.0.1:17855", UsesHelper: false, IsDev: true}
+	Release     = Instance{AppDirName: "hop", MixedPort: 17890, ControllerAddr: "127.0.0.1:19090", NodeDNSAddr: "127.0.0.1:17853", MCPAddr: "127.0.0.1:19095", UsesHelper: true}
+	Development = Instance{AppDirName: "hop-dev", MixedPort: 17892, ControllerAddr: "127.0.0.1:19092", NodeDNSAddr: "127.0.0.1:17855", MCPAddr: "127.0.0.1:19097", UsesHelper: false, IsDev: true}
 )
 
 // ResolveInstance picks the instance from HOP_INSTANCE ("dev" or "release"),
@@ -109,6 +111,8 @@ type Config struct {
 	ControllerAddr string
 	// NodeDNSAddr is host:port of the core's DNS listener for node servers.
 	NodeDNSAddr string
+	// MCPAddr is host:port of Hop's local Streamable HTTP MCP server.
+	MCPAddr string
 	// LogDir is where Hop keeps its log files.
 	LogDir string
 	// CoreOutput is where the core's own output goes.
@@ -150,6 +154,7 @@ func Load(instance Instance, userConfigDir string, resourcesDir string) (Config,
 		MixedPort:      instance.MixedPort,
 		ControllerAddr: instance.ControllerAddr,
 		NodeDNSAddr:    instance.NodeDNSAddr,
+		MCPAddr:        instance.MCPAddr,
 		LogDir:         filepath.Join(appDir, "logs"),
 		CoreOutput:     os.Stderr,
 		Secret:         secret,
@@ -263,7 +268,7 @@ func newSecret() (string, error) {
 // core's DNS and the unlock checks' lanes. The proxy port may not take them.
 func (c Config) OwnPorts() ([]int, error) {
 	var ports []int
-	for _, addr := range []string{c.ControllerAddr, c.NodeDNSAddr} {
+	for _, addr := range []string{c.ControllerAddr, c.NodeDNSAddr, c.MCPAddr} {
 		if addr == "" {
 			continue
 		}

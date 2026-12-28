@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"hop/internal/model"
@@ -32,6 +33,12 @@ var ColorThemes = []model.ColorTheme{
 	model.ThemeSlate,
 	model.ThemePaper,
 	model.ThemeHack,
+}
+
+// MCPModes are the MCP access levels offered in settings, in display order.
+var MCPModes = []model.MCPMode{
+	model.MCPModeReadOnly,
+	model.MCPModeConfigure,
 }
 
 // DelayTimeouts are the delay test timeouts the settings offer, in seconds.
@@ -63,11 +70,13 @@ func DefaultSettings() model.Settings {
 		SubscriptionUpdateHours: model.DefaultSubscriptionUpdateHours,
 		MenuBarSpeed:            model.DefaultMenuBarSpeed,
 		WindowClarity:           model.DefaultWindowClarity,
+		MCPMode:                 model.MCPModeConfigure,
 	}
 }
 
 // SettingsService loads and keeps the user's settings.
 type SettingsService struct {
+	mu    sync.Mutex
 	store SettingsStore
 }
 
@@ -79,12 +88,21 @@ func NewSettingsService(store SettingsStore) *SettingsService {
 // Load returns the saved settings, or DefaultSettings before any were saved.
 // Saved settings Hop does not offer are an error, not replaced.
 func (s *SettingsService) Load() (model.Settings, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.loadLocked()
+}
+
+func (s *SettingsService) loadLocked() (model.Settings, error) {
 	settings, ok, err := s.store.LoadSettings()
 	if err != nil {
 		return model.Settings{}, err
 	}
 	if !ok {
 		return DefaultSettings(), nil
+	}
+	if settings.MCPMode == "" {
+		settings.MCPMode = model.MCPModeConfigure
 	}
 	if err := validateSettings(settings); err != nil {
 		return model.Settings{}, fmt.Errorf("saved settings: %w", err)
@@ -94,10 +112,39 @@ func (s *SettingsService) Load() (model.Settings, error) {
 
 // Save keeps settings for the next start.
 func (s *SettingsService) Save(settings model.Settings) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if settings.MCPMode == "" {
+		settings.MCPMode = model.MCPModeConfigure
+	}
 	if err := validateSettings(settings); err != nil {
 		return err
 	}
 	return s.store.SaveSettings(settings)
+}
+
+// Update atomically loads the current settings, applies fn, validates, and
+// saves the updated settings.
+func (s *SettingsService) Update(fn func(*model.Settings) error) (model.Settings, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next, err := s.loadLocked()
+	if err != nil {
+		return model.Settings{}, err
+	}
+	if err := fn(&next); err != nil {
+		return model.Settings{}, err
+	}
+	if next.MCPMode == "" {
+		next.MCPMode = model.MCPModeConfigure
+	}
+	if err := validateSettings(next); err != nil {
+		return model.Settings{}, err
+	}
+	if err := s.store.SaveSettings(next); err != nil {
+		return model.Settings{}, err
+	}
+	return next, nil
 }
 
 func validateSettings(settings model.Settings) error {
@@ -118,6 +165,9 @@ func validateSettings(settings model.Settings) error {
 	}
 	if settings.WindowClarity < model.WindowClarityMin || settings.WindowClarity > model.WindowClarityMax {
 		return fmt.Errorf("unsupported window clarity %d%% (want %d-%d)", settings.WindowClarity, model.WindowClarityMin, model.WindowClarityMax)
+	}
+	if !slices.Contains(MCPModes, settings.MCPMode) {
+		return fmt.Errorf("unsupported MCP mode %q", settings.MCPMode)
 	}
 	if raw := strings.TrimSpace(settings.DelayTestURL); raw != "" {
 		parsed, err := url.Parse(raw)

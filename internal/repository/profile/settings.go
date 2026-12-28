@@ -20,6 +20,7 @@ const settingsFileName = "settings.json"
 // remain errors at the service boundary.
 type settingsFile struct {
 	Appearance              string            `json:"appearance"`
+	Language                string            `json:"language,omitempty"`
 	Theme                   *model.ColorTheme `json:"theme,omitempty"`
 	DelayTimeoutSeconds     int               `json:"delayTimeoutSeconds"`
 	DelayTestURL            string            `json:"delayTestUrl,omitempty"`
@@ -29,6 +30,8 @@ type settingsFile struct {
 	MenuBarSpeed            *bool             `json:"menuBarSpeed,omitempty"`
 	WindowClarity           *int              `json:"windowClarity,omitempty"`
 	GlobalShortcuts         bool              `json:"globalShortcuts,omitempty"`
+	MCPEnabled              bool              `json:"mcpEnabled,omitzero"`
+	MCPMode                 *model.MCPMode    `json:"mcpMode,omitempty"`
 }
 
 // LoadSettings returns the saved settings, and false when none were saved.
@@ -61,8 +64,13 @@ func (s *Store) LoadSettings() (model.Settings, bool, error) {
 	if file.WindowClarity != nil {
 		windowClarity = *file.WindowClarity
 	}
+	mcpMode := model.MCPModeConfigure
+	if file.MCPMode != nil {
+		mcpMode = *file.MCPMode
+	}
 	return model.Settings{
 		Appearance:              model.Appearance(file.Appearance),
+		Language:                model.Language(file.Language),
 		Theme:                   theme,
 		DelayTimeoutSeconds:     file.DelayTimeoutSeconds,
 		DelayTestURL:            file.DelayTestURL,
@@ -72,6 +80,8 @@ func (s *Store) LoadSettings() (model.Settings, bool, error) {
 		MenuBarSpeed:            menuBarSpeed,
 		WindowClarity:           windowClarity,
 		GlobalShortcuts:         file.GlobalShortcuts,
+		MCPEnabled:              file.MCPEnabled,
+		MCPMode:                 mcpMode,
 	}, true, nil
 }
 
@@ -81,6 +91,7 @@ func (s *Store) SaveSettings(settings model.Settings) error {
 	windowClarity, theme := settings.WindowClarity, settings.Theme
 	raw, err := json.Marshal(settingsFile{
 		Appearance:              string(settings.Appearance),
+		Language:                string(settings.Language),
 		Theme:                   &theme,
 		DelayTimeoutSeconds:     settings.DelayTimeoutSeconds,
 		DelayTestURL:            settings.DelayTestURL,
@@ -90,6 +101,8 @@ func (s *Store) SaveSettings(settings model.Settings) error {
 		MenuBarSpeed:            &menuBarSpeed,
 		WindowClarity:           &windowClarity,
 		GlobalShortcuts:         settings.GlobalShortcuts,
+		MCPEnabled:              settings.MCPEnabled,
+		MCPMode:                 new(settings.MCPMode),
 	})
 	if err != nil {
 		return fmt.Errorf("encode settings: %w", err)

@@ -57,6 +57,7 @@ type RuleConnectionCloser interface {
 // CustomRulesService keeps the rules the user puts ahead of every profile's
 // own, and makes the running core use a changed list.
 type CustomRulesService struct {
+	mu      sync.Mutex
 	store   CustomRuleStore
 	runtime RuntimeReloader
 	closer  RuleConnectionCloser
@@ -72,6 +73,12 @@ func NewCustomRulesService(store CustomRuleStore, runtime RuntimeReloader, close
 // List returns the stored rules in match order. Stored rules are checked
 // again, so a hand-edited file cannot build a config nobody validated.
 func (s *CustomRulesService) List() ([]model.CustomRule, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.listLocked()
+}
+
+func (s *CustomRulesService) listLocked() ([]model.CustomRule, error) {
 	rules, err := s.store.LoadCustomRules()
 	if err != nil {
 		return nil, err
@@ -95,10 +102,16 @@ func (s *CustomRulesService) Save(ctx context.Context, rules []model.CustomRule)
 	if err != nil {
 		return err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	previous, err := s.store.LoadCustomRules()
 	if err != nil {
 		return err
 	}
+	return s.saveLocked(ctx, previous, normalized)
+}
+
+func (s *CustomRulesService) saveLocked(ctx context.Context, previous, normalized []model.CustomRule) error {
 	if err := s.store.SaveCustomRules(normalized); err != nil {
 		return err
 	}
@@ -110,6 +123,176 @@ func (s *CustomRulesService) Save(ctx context.Context, rules []model.CustomRule)
 	}
 	s.closeAffectedConnections(ctx, previous, normalized)
 	return nil
+}
+
+// Upsert atomically validates incoming rules, updates matching (type, value)
+// rules in place, and inserts new rules at insertAt (or appends when nil).
+func (s *CustomRulesService) Upsert(ctx context.Context, incoming []model.CustomRule, insertAt *int) ([]model.CustomRule, int, int, error) {
+	if len(incoming) == 0 {
+		return nil, 0, 0, errors.New("at least one rule is required")
+	}
+	normalizedIncoming, err := NormalizeCustomRules(incoming)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	existing, err := s.listLocked()
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	keyOf := func(r model.CustomRule) string {
+		return strings.ToLower(r.Type) + "\x00" + strings.ToLower(r.Value)
+	}
+	merged := slices.Clone(existing)
+	indexByKey := make(map[string]int, len(merged))
+	for i, r := range merged {
+		indexByKey[keyOf(r)] = i
+	}
+	var toInsert []model.CustomRule
+	updated := 0
+	for _, r := range normalizedIncoming {
+		if idx, exists := indexByKey[keyOf(r)]; exists {
+			if merged[idx] != r {
+				merged[idx] = r
+				updated++
+			}
+			continue
+		}
+		toInsert = append(toInsert, r)
+	}
+	added := len(toInsert)
+	if added > 0 {
+		if insertAt == nil {
+			merged = append(merged, toInsert...)
+		} else {
+			pos := max(0, min(*insertAt, len(merged)))
+			merged = slices.Insert(merged, pos, toInsert...)
+		}
+	}
+	if added == 0 && updated == 0 {
+		return merged, 0, 0, nil
+	}
+	if err := s.saveLocked(ctx, existing, merged); err != nil {
+		return nil, 0, 0, err
+	}
+	return merged, added, updated, nil
+}
+
+// Delete atomically removes rules matching targets (by case-insensitive type
+// and value) and/or 0-based indexes.
+func (s *CustomRulesService) Delete(ctx context.Context, targets []model.CustomRule, indexes []int) ([]model.CustomRule, int, error) {
+	if len(targets) == 0 && len(indexes) == 0 {
+		return nil, 0, errors.New("specify at least one rule target or index to delete")
+	}
+	keyOf := func(r model.CustomRule) string {
+		return strings.ToLower(strings.TrimSpace(r.Type)) + "\x00" + strings.ToLower(strings.TrimSpace(r.Value))
+	}
+	dropKeys := make(map[string]struct{}, len(targets))
+	for i, t := range targets {
+		typ := strings.ToUpper(strings.TrimSpace(t.Type))
+		val := strings.TrimSpace(t.Value)
+		if !slices.Contains(CustomRuleTypes, typ) || val == "" {
+			return nil, 0, fmt.Errorf("target %d has invalid type %q or empty value", i+1, t.Type)
+		}
+		dropKeys[keyOf(model.CustomRule{Type: typ, Value: val})] = struct{}{}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	existing, err := s.listLocked()
+	if err != nil {
+		return nil, 0, err
+	}
+	dropIdx := make(map[int]struct{}, len(indexes))
+	for _, idx := range indexes {
+		if idx < 0 || idx >= len(existing) {
+			return nil, 0, fmt.Errorf("rule index %d is out of range (0..%d)", idx, len(existing)-1)
+		}
+		dropIdx[idx] = struct{}{}
+	}
+	next := make([]model.CustomRule, 0, len(existing))
+	deleted := 0
+	for i, r := range existing {
+		_, byIdx := dropIdx[i]
+		_, byKey := dropKeys[keyOf(r)]
+		if byIdx || byKey {
+			deleted++
+			continue
+		}
+		next = append(next, r)
+	}
+	if deleted == 0 {
+		return existing, 0, nil
+	}
+	if err := s.saveLocked(ctx, existing, next); err != nil {
+		return nil, 0, err
+	}
+	return next, deleted, nil
+}
+
+// SetEnabled enables or disables one rule selected by index or by (type, value).
+func (s *CustomRulesService) SetEnabled(ctx context.Context, ruleType string, value string, index *int, enabled bool) ([]model.CustomRule, error) {
+	if index == nil && (strings.TrimSpace(ruleType) == "" || strings.TrimSpace(value) == "") {
+		return nil, errors.New("specify either index or both type and value")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	existing, err := s.listLocked()
+	if err != nil {
+		return nil, err
+	}
+	targetIdx := -1
+	if index != nil {
+		if *index < 0 || *index >= len(existing) {
+			return nil, fmt.Errorf("rule index %d is out of range (0..%d)", *index, len(existing)-1)
+		}
+		targetIdx = *index
+	} else {
+		wantType := strings.ToUpper(strings.TrimSpace(ruleType))
+		wantValue := strings.TrimSpace(value)
+		targetIdx = slices.IndexFunc(existing, func(r model.CustomRule) bool {
+			return strings.EqualFold(r.Type, wantType) && strings.EqualFold(r.Value, wantValue)
+		})
+		if targetIdx < 0 {
+			return nil, fmt.Errorf("custom rule %s %q not found", wantType, wantValue)
+		}
+	}
+	if existing[targetIdx].Disabled == !enabled {
+		return existing, nil
+	}
+	next := slices.Clone(existing)
+	next[targetIdx].Disabled = !enabled
+	if err := s.saveLocked(ctx, existing, next); err != nil {
+		return nil, err
+	}
+	return next, nil
+}
+
+// Move moves the rule at fromIndex to toIndex in match order.
+func (s *CustomRulesService) Move(ctx context.Context, fromIndex int, toIndex int) ([]model.CustomRule, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	existing, err := s.listLocked()
+	if err != nil {
+		return nil, err
+	}
+	if fromIndex < 0 || fromIndex >= len(existing) {
+		return nil, fmt.Errorf("fromIndex %d is out of range (0..%d)", fromIndex, len(existing)-1)
+	}
+	if toIndex < 0 || toIndex >= len(existing) {
+		return nil, fmt.Errorf("toIndex %d is out of range (0..%d)", toIndex, len(existing)-1)
+	}
+	if fromIndex == toIndex {
+		return existing, nil
+	}
+	next := slices.Clone(existing)
+	item := next[fromIndex]
+	next = slices.Delete(next, fromIndex, fromIndex+1)
+	next = slices.Insert(next, toIndex, item)
+	if err := s.saveLocked(ctx, existing, next); err != nil {
+		return nil, err
+	}
+	return next, nil
 }
 
 // closeAffectedConnections closes active connections whose match was added,

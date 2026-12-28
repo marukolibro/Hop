@@ -25,14 +25,21 @@ type ModeStore interface {
 
 // ModeService switches the outbound mode and remembers it.
 type ModeService struct {
-	core  ModeController
-	store ModeStore
+	core   ModeController
+	store  ModeStore
+	locker RuntimeLocker
 }
 
 // NewModeService returns a service that switches core's mode and keeps it
 // in store.
 func NewModeService(core ModeController, store ModeStore) *ModeService {
 	return &ModeService{core: core, store: store}
+}
+
+// SetRuntimeLocker serializes mode switches against subscription reloads so a
+// concurrent reload never reads a stale mode and reverts the switch.
+func (s *ModeService) SetRuntimeLocker(locker RuntimeLocker) {
+	s.locker = locker
 }
 
 // Current returns the mode the core runs in.
@@ -44,6 +51,10 @@ func (s *ModeService) Current(ctx context.Context) (string, error) {
 func (s *ModeService) Set(ctx context.Context, mode string) error {
 	if !slices.Contains(Modes, mode) {
 		return fmt.Errorf("unknown outbound mode %q (want one of %v)", mode, Modes)
+	}
+	if s.locker != nil {
+		s.locker.LockRuntime()
+		defer s.locker.UnlockRuntime()
 	}
 	if err := s.core.SetMode(ctx, mode); err != nil {
 		return err

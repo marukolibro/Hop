@@ -676,6 +676,52 @@ type Settings struct {
 	// WindowClarityMin to WindowClarityMax. It applies only where the window
 	// has a material; solid windows ignore it.
 	WindowClarity int
+	// MCPEnabled turns on the loopback-only Streamable HTTP MCP server.
+	MCPEnabled bool
+	// MCPMode selects which MCP tools are exposed while MCP is enabled.
+	MCPMode MCPMode
+}
+
+// MCPMode selects the access level exposed by Hop's local MCP server.
+type MCPMode string
+
+const (
+	// MCPModeReadOnly exposes only inspection, diagnostic, and delay-test tools.
+	MCPModeReadOnly MCPMode = "readonly"
+	// MCPModeConfigure exposes read-only tools plus everyday configuration tools.
+	MCPModeConfigure MCPMode = "configure"
+)
+
+// MCPStatus is the live state of Hop's local MCP server shown in Settings.
+type MCPStatus struct {
+	Enabled  bool
+	Running  bool
+	Mode     MCPMode
+	Endpoint string
+	Token    string
+	Error    string
+}
+
+// MCPChangeKind identifies which slice of Hop state an MCP write tool updated.
+type MCPChangeKind string
+
+const (
+	MCPChangeProxies       MCPChangeKind = "proxies"
+	MCPChangeMode          MCPChangeKind = "mode"
+	MCPChangeCustomRules   MCPChangeKind = "custom_rules"
+	MCPChangeSubscriptions MCPChangeKind = "subscriptions"
+	MCPChangeFakeIP        MCPChangeKind = "fakeip"
+	MCPChangeProxyBypass   MCPChangeKind = "proxy_bypass"
+	MCPChangePort          MCPChangeKind = "port"
+	MCPChangeSettings      MCPChangeKind = "settings"
+	MCPChangeProviders     MCPChangeKind = "providers"
+)
+
+// MCPChangeEvent notifies the native dashboard when an MCP client mutates state.
+type MCPChangeEvent struct {
+	Kind    MCPChangeKind
+	Tool    string
+	Summary string
 }
 
 // LANCredential is the account other devices give to use Hop's proxy port.

@@ -101,6 +101,12 @@ func TestArchitectureLayerBoundaries(t *testing.T) {
 					t.Errorf("%s: handler layer must not import repository package %q directly", src.rel, imp)
 				}
 			}
+		case strings.HasPrefix(src.rel, "internal/mcp/"):
+			for _, imp := range imports {
+				if strings.HasPrefix(imp, "hop/internal/repository") || strings.HasPrefix(imp, "hop/internal/handler") || imp == "github.com/egoist/mygo" || strings.HasPrefix(imp, "github.com/egoist/mygo/") {
+					t.Errorf("%s: mcp layer must not import %q", src.rel, imp)
+				}
+			}
 		}
 	}
 }
@@ -290,7 +296,7 @@ func TestInstancePortsAndLANBoundary(t *testing.T) {
 		t.Errorf("config.Release = %+v, want UsesHelper=true and IsDev=false", config.Release)
 	}
 
-	seenPorts := map[int]string{17891: "integration-mixed", 19091: "integration-controller", 17854: "integration-nodedns"}
+	seenPorts := map[int]string{17891: "integration-mixed", 19091: "integration-controller", 17854: "integration-nodedns", 19096: "integration-mcp"}
 	checkPort := func(label string, port int) {
 		if prev, exists := seenPorts[port]; exists {
 			t.Errorf("port %d collides between %s and %s", port, prev, label)
@@ -299,7 +305,7 @@ func TestInstancePortsAndLANBoundary(t *testing.T) {
 	}
 	for name, inst := range map[string]config.Instance{"release": config.Release, "dev": config.Development} {
 		checkPort(name+"-mixed", inst.MixedPort)
-		for kind, addr := range map[string]string{"controller": inst.ControllerAddr, "nodedns": inst.NodeDNSAddr} {
+		for kind, addr := range map[string]string{"controller": inst.ControllerAddr, "nodedns": inst.NodeDNSAddr, "mcp": inst.MCPAddr} {
 			host, rawPort, err := net.SplitHostPort(addr)
 			if err != nil {
 				t.Fatalf("%s %s addr %q invalid: %v", name, kind, addr, err)

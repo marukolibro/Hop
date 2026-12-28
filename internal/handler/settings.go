@@ -302,6 +302,9 @@ func (d *Dashboard) settingsPage(c *ui.Context, t *ui.Theme) {
 				settingsGroup(c, t, locales.SettingsProxy(), append(proxyRows, d.lanRows(c, t)...)...)
 				settingsGroup(c, t, locales.SettingsSubscriptionsNodes(), subscriptionUpdateRow, timeoutRow, delayURLRow)
 				settingsGroup(c, t, locales.SettingsRules(), append([]func(){d.geodataRow(c, t)}, d.customRulesRows(c, t)...)...)
+				if d.services.MCP != nil || d.mcp.loaded {
+					settingsGroup(c, t, locales.SettingsMcp(), d.mcpRows(c, t)...)
+				}
 				aboutRows := []func(){d.appVersionRow(c, t)}
 				if d.core.loaded {
 					aboutRows = append(append(append(aboutRows, d.coreRows(c, t)...), d.helperRows(c, t)...), d.memoryRow(c, t))
