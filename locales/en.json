@@ -1295,62 +1295,65 @@
       }
     }
   },
-  "mcpChangeSelectProxy": "Switched {group} to {proxy}",
+  "mcpChangeSelectProxy": "switched {group} to {proxy}",
   "@mcpChangeSelectProxy": {
     "placeholders": {
       "group": { "type": "String" },
       "proxy": { "type": "String" }
     }
   },
-  "mcpChangeResetProxyGroup": "Reset {group} to automatic selection",
+  "mcpChangeResetProxyGroup": "reset {group} to automatic",
   "@mcpChangeResetProxyGroup": {
     "placeholders": { "group": { "type": "String" } }
   },
-  "mcpChangeSetMode": "Set outbound mode to {mode}",
+  "mcpChangeSetMode": "outbound mode set to {mode}",
   "@mcpChangeSetMode": {
     "placeholders": { "mode": { "type": "String" } }
   },
-  "mcpChangeUpsertCustomRules": "Updated custom rules (+{added} / ~{updated})",
+  "mcpChangeUpsertCustomRules": "custom rules (+{added} / ~{updated})",
   "@mcpChangeUpsertCustomRules": {
     "placeholders": {
       "added": { "type": "int" },
       "updated": { "type": "int" }
     }
   },
-  "mcpChangeDeleteCustomRules": "Deleted {count} custom rule(s)",
+  "mcpChangeDeleteCustomRules": "{count, plural, one {deleted # custom rule} other {deleted # custom rules}}",
   "@mcpChangeDeleteCustomRules": {
     "placeholders": { "count": { "type": "int" } }
   },
-  "mcpChangeSetCustomRuleEnabled": "Toggled custom rule state",
-  "mcpChangeReorderCustomRules": "Reordered custom rules",
-  "mcpChangeUpdateFakeIP": "Updated Fake-IP exceptions",
-  "mcpChangeUpdateProxyBypass": "Updated system proxy bypass list",
-  "mcpChangeSetProxyPort": "Moved proxy port to {port}",
+  "mcpChangeSetCustomRuleEnabled": "toggled custom rule state",
+  "mcpChangeReorderCustomRules": "reordered custom rules",
+  "mcpChangeUpdateFakeIP": "Fake-IP exceptions",
+  "mcpChangeUpdateProxyBypass": "system proxy bypass list",
+  "mcpChangeSetProxyPort": "proxy port moved to {port}",
   "@mcpChangeSetProxyPort": {
     "placeholders": { "port": { "type": "int" } }
   },
-  "mcpChangeUseSubscription": "Switched active subscription",
-  "mcpChangeUpdateSubscription": "Updated subscription {name}",
+  "mcpChangeUseSubscription": "switched active subscription",
+  "mcpChangeUpdateSubscription": "subscription {name}",
   "@mcpChangeUpdateSubscription": {
     "placeholders": { "name": { "type": "String" } }
   },
-  "mcpChangeRefreshAllSubscriptions": "Refreshed all remote subscriptions",
-  "mcpChangeRefreshSubscription": "Refreshed subscription",
-  "mcpChangeUpdateProvider": "Updated {kind} provider {name}",
+  "mcpChangeRefreshAllSubscriptions": "refreshed all remote subscriptions",
+  "mcpChangeRefreshSubscription": "refreshed subscription",
+  "mcpChangeUpdateProvider": "refreshed {kind} {name}",
   "@mcpChangeUpdateProvider": {
     "placeholders": {
       "kind": { "type": "String" },
       "name": { "type": "String" }
     }
   },
-  "mcpChangeUpdateProviders": "Updated {count} provider(s)",
+  "mcpChangeUpdateProviderUnnamed": "refreshed provider {name}",
+  "@mcpChangeUpdateProviderUnnamed": {
+    "placeholders": { "name": { "type": "String" } }
+  },
+  "mcpChangeUpdateProviders": "{count, plural, one {refreshed # provider} other {refreshed # providers}}",
   "@mcpChangeUpdateProviders": {
     "placeholders": { "count": { "type": "int" } }
   },
-  "mcpChangeUpdateSettings": "Updated Hop preferences",
-  "mcpProviderProxy": "proxy",
-  "mcpProviderRule": "rule",
-  "mcpProviderUnknown": "provider",
+  "mcpChangeUpdateSettings": "Hop preferences",
+  "mcpProviderProxy": "proxy provider",
+  "mcpProviderRule": "rule provider",
   "actionMcp": "Couldn't update the MCP server",
   "actionCopyMcpToken": "Couldn't copy MCP credentials"
 }

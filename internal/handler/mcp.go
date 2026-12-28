@@ -63,14 +63,14 @@ func mcpModeLabel(mode string) string {
 	}
 }
 
-func mcpProviderKindLabel(kind string) string {
+func mcpProviderKindLabel(kind string) (string, bool) {
 	switch strings.ToLower(strings.TrimSpace(kind)) {
 	case model.ProviderKindProxy:
-		return locales.McpProviderProxy()
+		return locales.McpProviderProxy(), true
 	case model.ProviderKindRule:
-		return locales.McpProviderRule()
+		return locales.McpProviderRule(), true
 	default:
-		return locales.McpProviderUnknown()
+		return "", false
 	}
 }
 
@@ -108,7 +108,10 @@ func mcpChangeSummary(change model.MCPChangeEvent) string {
 		return locales.McpChangeRefreshSubscription()
 	case model.MCPChangeUpdateProviders:
 		if fields.Name != "" {
-			return locales.McpChangeUpdateProvider(mcpProviderKindLabel(fields.Kind), fields.Name)
+			if label, ok := mcpProviderKindLabel(fields.Kind); ok {
+				return locales.McpChangeUpdateProvider(label, fields.Name)
+			}
+			return locales.McpChangeUpdateProviderUnnamed(fields.Name)
 		}
 		return locales.McpChangeUpdateProviders(fields.Count)
 	case model.MCPChangeUpdateSettings:
@@ -126,9 +129,6 @@ func (d *Dashboard) HandleMCPChange(ev model.MCPChangeEvent) {
 		return
 	}
 	win.Update(func() {
-		if summary := mcpChangeSummary(ev); summary != "" {
-			d.pendingToast = locales.McpChangedToast(summary)
-		}
 		switch ev.Kind {
 		case model.MCPChangeProxies, model.MCPChangeMode:
 			d.reloadViewAfterCore(ctx, win)
@@ -178,6 +178,9 @@ func (d *Dashboard) HandleMCPChange(ev model.MCPChangeEvent) {
 			}
 		case model.MCPChangeProviders:
 			d.invalidateRuleInspect()
+		}
+		if summary := mcpChangeSummary(ev); summary != "" {
+			d.pendingToast = locales.McpChangedToast(summary)
 		}
 	})
 }

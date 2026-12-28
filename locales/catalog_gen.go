@@ -5986,220 +5986,222 @@ func (msgs Messages) McpChangedToast(summary string) string {
 	return Catalog.Format(msgs.locale, "mcpChangedToast", map[string]any{"summary": summary})
 }
 
-// McpChangeSelectProxy says "Switched {group} to {proxy}"
+// McpChangeSelectProxy says "switched {group} to {proxy}"
 // in the language the app shows.
 func McpChangeSelectProxy(group string, proxy string) string {
 	return In(i18n.Locale()).McpChangeSelectProxy(group, proxy)
 }
 
-// McpChangeSelectProxy says "Switched {group} to {proxy}"
+// McpChangeSelectProxy says "switched {group} to {proxy}"
 // in the language of msgs.
 func (msgs Messages) McpChangeSelectProxy(group string, proxy string) string {
 	return Catalog.Format(msgs.locale, "mcpChangeSelectProxy", map[string]any{"group": group, "proxy": proxy})
 }
 
-// McpChangeResetProxyGroup says "Reset {group} to automatic selection"
+// McpChangeResetProxyGroup says "reset {group} to automatic"
 // in the language the app shows.
 func McpChangeResetProxyGroup(group string) string {
 	return In(i18n.Locale()).McpChangeResetProxyGroup(group)
 }
 
-// McpChangeResetProxyGroup says "Reset {group} to automatic selection"
+// McpChangeResetProxyGroup says "reset {group} to automatic"
 // in the language of msgs.
 func (msgs Messages) McpChangeResetProxyGroup(group string) string {
 	return Catalog.Format(msgs.locale, "mcpChangeResetProxyGroup", map[string]any{"group": group})
 }
 
-// McpChangeSetMode says "Set outbound mode to {mode}"
+// McpChangeSetMode says "outbound mode set to {mode}"
 // in the language the app shows.
 func McpChangeSetMode(mode string) string { return In(i18n.Locale()).McpChangeSetMode(mode) }
 
-// McpChangeSetMode says "Set outbound mode to {mode}"
+// McpChangeSetMode says "outbound mode set to {mode}"
 // in the language of msgs.
 func (msgs Messages) McpChangeSetMode(mode string) string {
 	return Catalog.Format(msgs.locale, "mcpChangeSetMode", map[string]any{"mode": mode})
 }
 
-// McpChangeUpsertCustomRules says "Updated custom rules (+{added} / ~{updated})"
+// McpChangeUpsertCustomRules says "custom rules (+{added} / ~{updated})"
 // in the language the app shows.
 func McpChangeUpsertCustomRules(added int, updated int) string {
 	return In(i18n.Locale()).McpChangeUpsertCustomRules(added, updated)
 }
 
-// McpChangeUpsertCustomRules says "Updated custom rules (+{added} / ~{updated})"
+// McpChangeUpsertCustomRules says "custom rules (+{added} / ~{updated})"
 // in the language of msgs.
 func (msgs Messages) McpChangeUpsertCustomRules(added int, updated int) string {
 	return Catalog.Format(msgs.locale, "mcpChangeUpsertCustomRules", map[string]any{"added": added, "updated": updated})
 }
 
-// McpChangeDeleteCustomRules says "Deleted {count} custom rule(s)"
+// McpChangeDeleteCustomRules says "{count, plural, one {deleted # custom rule} other {deleted # custom rules}}"
 // in the language the app shows.
 func McpChangeDeleteCustomRules(count int) string {
 	return In(i18n.Locale()).McpChangeDeleteCustomRules(count)
 }
 
-// McpChangeDeleteCustomRules says "Deleted {count} custom rule(s)"
+// McpChangeDeleteCustomRules says "{count, plural, one {deleted # custom rule} other {deleted # custom rules}}"
 // in the language of msgs.
 func (msgs Messages) McpChangeDeleteCustomRules(count int) string {
 	return Catalog.Format(msgs.locale, "mcpChangeDeleteCustomRules", map[string]any{"count": count})
 }
 
-// McpChangeSetCustomRuleEnabled says "Toggled custom rule state"
+// McpChangeSetCustomRuleEnabled says "toggled custom rule state"
 // in the language the app shows.
 func McpChangeSetCustomRuleEnabled() string { return In(i18n.Locale()).McpChangeSetCustomRuleEnabled() }
 
-// McpChangeSetCustomRuleEnabled says "Toggled custom rule state"
+// McpChangeSetCustomRuleEnabled says "toggled custom rule state"
 // in the language of msgs.
 func (msgs Messages) McpChangeSetCustomRuleEnabled() string {
 	return Catalog.Format(msgs.locale, "mcpChangeSetCustomRuleEnabled", nil)
 }
 
-// McpChangeReorderCustomRules says "Reordered custom rules"
+// McpChangeReorderCustomRules says "reordered custom rules"
 // in the language the app shows.
 func McpChangeReorderCustomRules() string { return In(i18n.Locale()).McpChangeReorderCustomRules() }
 
-// McpChangeReorderCustomRules says "Reordered custom rules"
+// McpChangeReorderCustomRules says "reordered custom rules"
 // in the language of msgs.
 func (msgs Messages) McpChangeReorderCustomRules() string {
 	return Catalog.Format(msgs.locale, "mcpChangeReorderCustomRules", nil)
 }
 
-// McpChangeUpdateFakeIP says "Updated Fake-IP exceptions"
+// McpChangeUpdateFakeIP says "Fake-IP exceptions"
 // in the language the app shows.
 func McpChangeUpdateFakeIP() string { return In(i18n.Locale()).McpChangeUpdateFakeIP() }
 
-// McpChangeUpdateFakeIP says "Updated Fake-IP exceptions"
+// McpChangeUpdateFakeIP says "Fake-IP exceptions"
 // in the language of msgs.
 func (msgs Messages) McpChangeUpdateFakeIP() string {
 	return Catalog.Format(msgs.locale, "mcpChangeUpdateFakeIP", nil)
 }
 
-// McpChangeUpdateProxyBypass says "Updated system proxy bypass list"
+// McpChangeUpdateProxyBypass says "system proxy bypass list"
 // in the language the app shows.
 func McpChangeUpdateProxyBypass() string { return In(i18n.Locale()).McpChangeUpdateProxyBypass() }
 
-// McpChangeUpdateProxyBypass says "Updated system proxy bypass list"
+// McpChangeUpdateProxyBypass says "system proxy bypass list"
 // in the language of msgs.
 func (msgs Messages) McpChangeUpdateProxyBypass() string {
 	return Catalog.Format(msgs.locale, "mcpChangeUpdateProxyBypass", nil)
 }
 
-// McpChangeSetProxyPort says "Moved proxy port to {port}"
+// McpChangeSetProxyPort says "proxy port moved to {port}"
 // in the language the app shows.
 func McpChangeSetProxyPort(port int) string { return In(i18n.Locale()).McpChangeSetProxyPort(port) }
 
-// McpChangeSetProxyPort says "Moved proxy port to {port}"
+// McpChangeSetProxyPort says "proxy port moved to {port}"
 // in the language of msgs.
 func (msgs Messages) McpChangeSetProxyPort(port int) string {
 	return Catalog.Format(msgs.locale, "mcpChangeSetProxyPort", map[string]any{"port": port})
 }
 
-// McpChangeUseSubscription says "Switched active subscription"
+// McpChangeUseSubscription says "switched active subscription"
 // in the language the app shows.
 func McpChangeUseSubscription() string { return In(i18n.Locale()).McpChangeUseSubscription() }
 
-// McpChangeUseSubscription says "Switched active subscription"
+// McpChangeUseSubscription says "switched active subscription"
 // in the language of msgs.
 func (msgs Messages) McpChangeUseSubscription() string {
 	return Catalog.Format(msgs.locale, "mcpChangeUseSubscription", nil)
 }
 
-// McpChangeUpdateSubscription says "Updated subscription {name}"
+// McpChangeUpdateSubscription says "subscription {name}"
 // in the language the app shows.
 func McpChangeUpdateSubscription(name string) string {
 	return In(i18n.Locale()).McpChangeUpdateSubscription(name)
 }
 
-// McpChangeUpdateSubscription says "Updated subscription {name}"
+// McpChangeUpdateSubscription says "subscription {name}"
 // in the language of msgs.
 func (msgs Messages) McpChangeUpdateSubscription(name string) string {
 	return Catalog.Format(msgs.locale, "mcpChangeUpdateSubscription", map[string]any{"name": name})
 }
 
-// McpChangeRefreshAllSubscriptions says "Refreshed all remote subscriptions"
+// McpChangeRefreshAllSubscriptions says "refreshed all remote subscriptions"
 // in the language the app shows.
 func McpChangeRefreshAllSubscriptions() string {
 	return In(i18n.Locale()).McpChangeRefreshAllSubscriptions()
 }
 
-// McpChangeRefreshAllSubscriptions says "Refreshed all remote subscriptions"
+// McpChangeRefreshAllSubscriptions says "refreshed all remote subscriptions"
 // in the language of msgs.
 func (msgs Messages) McpChangeRefreshAllSubscriptions() string {
 	return Catalog.Format(msgs.locale, "mcpChangeRefreshAllSubscriptions", nil)
 }
 
-// McpChangeRefreshSubscription says "Refreshed subscription"
+// McpChangeRefreshSubscription says "refreshed subscription"
 // in the language the app shows.
 func McpChangeRefreshSubscription() string { return In(i18n.Locale()).McpChangeRefreshSubscription() }
 
-// McpChangeRefreshSubscription says "Refreshed subscription"
+// McpChangeRefreshSubscription says "refreshed subscription"
 // in the language of msgs.
 func (msgs Messages) McpChangeRefreshSubscription() string {
 	return Catalog.Format(msgs.locale, "mcpChangeRefreshSubscription", nil)
 }
 
-// McpChangeUpdateProvider says "Updated {kind} provider {name}"
+// McpChangeUpdateProvider says "refreshed {kind} {name}"
 // in the language the app shows.
 func McpChangeUpdateProvider(kind string, name string) string {
 	return In(i18n.Locale()).McpChangeUpdateProvider(kind, name)
 }
 
-// McpChangeUpdateProvider says "Updated {kind} provider {name}"
+// McpChangeUpdateProvider says "refreshed {kind} {name}"
 // in the language of msgs.
 func (msgs Messages) McpChangeUpdateProvider(kind string, name string) string {
 	return Catalog.Format(msgs.locale, "mcpChangeUpdateProvider", map[string]any{"kind": kind, "name": name})
 }
 
-// McpChangeUpdateProviders says "Updated {count} provider(s)"
+// McpChangeUpdateProviderUnnamed says "refreshed provider {name}"
+// in the language the app shows.
+func McpChangeUpdateProviderUnnamed(name string) string {
+	return In(i18n.Locale()).McpChangeUpdateProviderUnnamed(name)
+}
+
+// McpChangeUpdateProviderUnnamed says "refreshed provider {name}"
+// in the language of msgs.
+func (msgs Messages) McpChangeUpdateProviderUnnamed(name string) string {
+	return Catalog.Format(msgs.locale, "mcpChangeUpdateProviderUnnamed", map[string]any{"name": name})
+}
+
+// McpChangeUpdateProviders says "{count, plural, one {refreshed # provider} other {refreshed # providers}}"
 // in the language the app shows.
 func McpChangeUpdateProviders(count int) string {
 	return In(i18n.Locale()).McpChangeUpdateProviders(count)
 }
 
-// McpChangeUpdateProviders says "Updated {count} provider(s)"
+// McpChangeUpdateProviders says "{count, plural, one {refreshed # provider} other {refreshed # providers}}"
 // in the language of msgs.
 func (msgs Messages) McpChangeUpdateProviders(count int) string {
 	return Catalog.Format(msgs.locale, "mcpChangeUpdateProviders", map[string]any{"count": count})
 }
 
-// McpChangeUpdateSettings says "Updated Hop preferences"
+// McpChangeUpdateSettings says "Hop preferences"
 // in the language the app shows.
 func McpChangeUpdateSettings() string { return In(i18n.Locale()).McpChangeUpdateSettings() }
 
-// McpChangeUpdateSettings says "Updated Hop preferences"
+// McpChangeUpdateSettings says "Hop preferences"
 // in the language of msgs.
 func (msgs Messages) McpChangeUpdateSettings() string {
 	return Catalog.Format(msgs.locale, "mcpChangeUpdateSettings", nil)
 }
 
-// McpProviderProxy says "proxy"
+// McpProviderProxy says "proxy provider"
 // in the language the app shows.
 func McpProviderProxy() string { return In(i18n.Locale()).McpProviderProxy() }
 
-// McpProviderProxy says "proxy"
+// McpProviderProxy says "proxy provider"
 // in the language of msgs.
 func (msgs Messages) McpProviderProxy() string {
 	return Catalog.Format(msgs.locale, "mcpProviderProxy", nil)
 }
 
-// McpProviderRule says "rule"
+// McpProviderRule says "rule provider"
 // in the language the app shows.
 func McpProviderRule() string { return In(i18n.Locale()).McpProviderRule() }
 
-// McpProviderRule says "rule"
+// McpProviderRule says "rule provider"
 // in the language of msgs.
 func (msgs Messages) McpProviderRule() string {
 	return Catalog.Format(msgs.locale, "mcpProviderRule", nil)
-}
-
-// McpProviderUnknown says "provider"
-// in the language the app shows.
-func McpProviderUnknown() string { return In(i18n.Locale()).McpProviderUnknown() }
-
-// McpProviderUnknown says "provider"
-// in the language of msgs.
-func (msgs Messages) McpProviderUnknown() string {
-	return Catalog.Format(msgs.locale, "mcpProviderUnknown", nil)
 }
 
 // ActionMcp says "Couldn't update the MCP server"
