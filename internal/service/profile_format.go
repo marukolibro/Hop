@@ -17,10 +17,12 @@ type subscriptionProfile struct {
 	// proxies and providers are the nodes, whichever form they came in.
 	proxies   yaml.Node
 	providers yaml.Node
-	// nodeNames are the proxies' names, providerNames the proxy providers':
-	// what Hop's template groups the nodes by.
-	nodeNames     []string
-	providerNames []string
+	// nodeNames are the proxies' names, proxyServersList their server fields
+	// (aligned with proxies in order), providerNames the proxy providers':
+	// what Hop's template groups the nodes by and node DNS matches against.
+	nodeNames       []string
+	proxyServerList []string
+	providerNames   []string
 }
 
 // isLinkList says whether the profile came as node links: it has no groups
@@ -111,18 +113,23 @@ func copyNode(node *yaml.Node) yaml.Node {
 	return out
 }
 
-// clashProfile reads the nodes of a Clash profile.
+// clashProfile reads the nodes and servers of a Clash profile in one decode
+// pass so downstream node-entry handling does not re-decode proxies.
 func clashProfile(doc map[string]yaml.Node) (subscriptionProfile, error) {
 	p := subscriptionProfile{doc: doc, proxies: doc["proxies"], providers: doc["proxy-providers"]}
 	if !p.proxies.IsZero() {
-		var named []struct {
-			Name string `yaml:"name"`
+		var entries []struct {
+			Name   string `yaml:"name"`
+			Server string `yaml:"server"`
 		}
-		if err := p.proxies.Decode(&named); err != nil {
+		if err := p.proxies.Decode(&entries); err != nil {
 			return subscriptionProfile{}, fmt.Errorf("read the subscription's proxies: %w", err)
 		}
-		for _, n := range named {
-			p.nodeNames = append(p.nodeNames, n.Name)
+		p.nodeNames = make([]string, len(entries))
+		p.proxyServerList = make([]string, len(entries))
+		for i, n := range entries {
+			p.nodeNames[i] = n.Name
+			p.proxyServerList[i] = n.Server
 		}
 	}
 	if !p.providers.IsZero() {
@@ -148,12 +155,17 @@ func linkListProfile(raw []byte) (subscriptionProfile, error) {
 	if err := p.proxies.Encode(proxies); err != nil {
 		return subscriptionProfile{}, fmt.Errorf("encode the converted nodes: %w", err)
 	}
-	for _, proxy := range proxies {
+	p.nodeNames = make([]string, len(proxies))
+	p.proxyServerList = make([]string, len(proxies))
+	for i, proxy := range proxies {
 		name, ok := proxy["name"].(string)
 		if !ok {
 			return subscriptionProfile{}, fmt.Errorf("a converted node has no name (type=%v server=%v)", proxy["type"], proxy["server"])
 		}
-		p.nodeNames = append(p.nodeNames, name)
+		p.nodeNames[i] = name
+		if server, ok := proxy["server"].(string); ok {
+			p.proxyServerList[i] = server
+		}
 	}
 	return p, nil
 }

@@ -249,27 +249,43 @@ func fitPaletteRegionChips(c *ui.Context, chips []regionChip, current string, av
 		}
 		return lw + cw + extra
 	}
+	// Precompute every chip width once so searching slots performs O(R) text
+	// measurements instead of O(R^2).
+	widths := make(map[string]float32, len(chips))
+	moreWidths := make(map[int]float32, 4)
+	moreLabelW, _ := c.MeasureText(0, ui.Span{Text: locales.NodesMore(), Size: fontCaption, Weight: weightSemibold})
+	moreBaseW := moreLabelW + float32(18+4+14)
+	moreChipW := func(moreCount int) float32 {
+		if w, ok := moreWidths[moreCount]; ok {
+			return w
+		}
+		cw, _ := c.MeasureText(0, ui.Span{Text: strconv.Itoa(moreCount), Size: fontCaption})
+		w := moreBaseW + cw
+		moreWidths[moreCount] = w
+		return w
+	}
+	regionCount := 0
+	for _, ch := range chips {
+		widths[ch.key] = chipW(ch.flag, ch.label, ch.count, false)
+		if strings.HasPrefix(ch.key, nodeFilterRegion) {
+			regionCount++
+		}
+	}
 	totalW := func(list []regionChip, moreCount int) float32 {
 		w := float32(0)
 		for i, ch := range list {
 			if i > 0 {
 				w += gapTight
 			}
-			w += chipW(ch.flag, ch.label, ch.count, false)
+			w += widths[ch.key]
 		}
 		if moreCount > 0 {
 			if len(list) > 0 {
 				w += gapTight
 			}
-			w += chipW("", locales.NodesMore(), moreCount, true)
+			w += moreChipW(moreCount)
 		}
 		return w
-	}
-	regionCount := 0
-	for _, ch := range chips {
-		if strings.HasPrefix(ch.key, nodeFilterRegion) {
-			regionCount++
-		}
 	}
 	for slots := regionCount; slots >= 0; slots-- {
 		shown, more := splitRegionChips(chips, current, slots)

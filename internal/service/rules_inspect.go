@@ -105,6 +105,221 @@ func (s *RuleInspectService) UpdateAllProviders(ctx context.Context, providers [
 	return errors.Join(errs...)
 }
 
+// ruleKind classifies an active routing rule without allocating normalized
+// strings.
+type ruleKind uint8
+
+const (
+	ruleKindOther ruleKind = iota
+	ruleKindDomain
+	ruleKindDomainSuffix
+	ruleKindDomainKeyword
+	ruleKindDomainRegex
+	ruleKindIPCIDR
+	ruleKindMatch
+	ruleKindDynamic
+)
+
+func canonicalRuleType(raw string) ruleKind {
+	switch raw {
+	case "DOMAIN", "Domain", "domain":
+		return ruleKindDomain
+	case "DOMAIN-SUFFIX", "DomainSuffix", "DOMAINSUFFIX", "domain-suffix":
+		return ruleKindDomainSuffix
+	case "DOMAIN-KEYWORD", "DomainKeyword", "DOMAINKEYWORD", "domain-keyword":
+		return ruleKindDomainKeyword
+	case "DOMAIN-REGEX", "DomainRegex", "DOMAINREGEX", "domain-regex":
+		return ruleKindDomainRegex
+	case "IP-CIDR", "IPCIDR", "IP-CIDR6", "IPCIDR6", "ip-cidr", "ip-cidr6":
+		return ruleKindIPCIDR
+	case "MATCH", "Match", "match":
+		return ruleKindMatch
+	case "GEOSITE", "GeoSite", "GEOIP", "GeoIP", "RULE-SET", "RuleSet", "RULESET",
+		"SUB-RULE", "SubRule", "SUBRULE", "AND", "OR", "NOT":
+		return ruleKindDynamic
+	}
+	var buf [32]byte
+	n := 0
+	for i := range len(raw) {
+		b := raw[i]
+		if b == '-' {
+			continue
+		}
+		if n >= len(buf) {
+			return ruleKindOther
+		}
+		if b >= 'a' && b <= 'z' {
+			b -= 'a' - 'A'
+		}
+		buf[n] = b
+		n++
+	}
+	switch string(buf[:n]) {
+	case "DOMAIN":
+		return ruleKindDomain
+	case "DOMAINSUFFIX":
+		return ruleKindDomainSuffix
+	case "DOMAINKEYWORD":
+		return ruleKindDomainKeyword
+	case "DOMAINREGEX":
+		return ruleKindDomainRegex
+	case "IPCIDR", "IPCIDR6":
+		return ruleKindIPCIDR
+	case "MATCH":
+		return ruleKindMatch
+	case "GEOSITE", "GEOIP", "RULESET", "SUBRULE", "AND", "OR", "NOT":
+		return ruleKindDynamic
+	default:
+		return ruleKindOther
+	}
+}
+
+type compiledSlowDomainRule struct {
+	pos     int
+	keyword string // non-empty for DomainKeyword
+	suffix  string // non-empty only for unusual leading-dot DomainSuffix
+	re      *regexp.Regexp
+}
+
+type compiledIPRule struct {
+	pos    int
+	prefix netip.Prefix
+}
+
+// RuleIndex pre-indexes an active rule slice once so repeated Diagnose calls
+// avoid scanning thousands of rules or recompiling regex/CIDR patterns.
+type RuleIndex struct {
+	rules        []model.ActiveRule
+	dynBefore    []int
+	totalDynamic int
+	domainFirst  map[string]int
+	suffixFirst  map[string]int
+	slowDomain   []compiledSlowDomainRule
+	ipRules      []compiledIPRule
+	firstMatch   int
+}
+
+// NewRuleIndex builds an immutable diagnostic index over rules.
+func NewRuleIndex(rules []model.ActiveRule) *RuleIndex {
+	idx := &RuleIndex{
+		rules:       rules,
+		dynBefore:   make([]int, len(rules)),
+		domainFirst: make(map[string]int),
+		suffixFirst: make(map[string]int),
+		firstMatch:  -1,
+	}
+	dyn := 0
+	for i, rule := range rules {
+		idx.dynBefore[i] = dyn
+		if rule.Disabled {
+			continue
+		}
+		switch canonicalRuleType(rule.Type) {
+		case ruleKindDomain:
+			p := strings.ToLower(rule.Payload)
+			if _, exists := idx.domainFirst[p]; !exists {
+				idx.domainFirst[p] = i
+			}
+		case ruleKindDomainSuffix:
+			p := strings.ToLower(rule.Payload)
+			if strings.HasPrefix(p, ".") {
+				idx.slowDomain = append(idx.slowDomain, compiledSlowDomainRule{pos: i, suffix: p})
+				continue
+			}
+			if _, exists := idx.suffixFirst[p]; !exists {
+				idx.suffixFirst[p] = i
+			}
+		case ruleKindDomainKeyword:
+			if rule.Payload != "" {
+				idx.slowDomain = append(idx.slowDomain, compiledSlowDomainRule{pos: i, keyword: strings.ToLower(rule.Payload)})
+			}
+		case ruleKindDomainRegex:
+			if rule.Payload != "" {
+				if re, err := regexp.Compile(rule.Payload); err == nil {
+					idx.slowDomain = append(idx.slowDomain, compiledSlowDomainRule{pos: i, re: re})
+				}
+			}
+		case ruleKindIPCIDR:
+			if prefix, err := netip.ParsePrefix(rule.Payload); err == nil {
+				idx.ipRules = append(idx.ipRules, compiledIPRule{pos: i, prefix: prefix})
+			}
+		case ruleKindMatch:
+			if idx.firstMatch < 0 {
+				idx.firstMatch = i
+			}
+		case ruleKindDynamic:
+			dyn++
+		}
+	}
+	idx.totalDynamic = dyn
+	return idx
+}
+
+// Diagnose evaluates query using the pre-built index and resolves the winning
+// rule's target chain through groups.
+func (idx *RuleIndex) Diagnose(query string, groups []model.GroupView) model.RuleDiagnostic {
+	host, addr, isIP := normalizeRuleQuery(query)
+	if host == "" {
+		return model.RuleDiagnostic{}
+	}
+	bestPos := len(idx.rules)
+	if isIP {
+		for _, r := range idx.ipRules {
+			if r.pos >= bestPos {
+				break
+			}
+			if r.prefix.Contains(addr) {
+				bestPos = r.pos
+				break
+			}
+		}
+	} else {
+		lowerHost := strings.ToLower(host)
+		if pos, ok := idx.domainFirst[lowerHost]; ok && pos < bestPos {
+			bestPos = pos
+		}
+		for s := lowerHost; ; {
+			if pos, ok := idx.suffixFirst[s]; ok && pos < bestPos {
+				bestPos = pos
+			}
+			dot := strings.IndexByte(s, '.')
+			if dot < 0 {
+				break
+			}
+			s = s[dot+1:]
+		}
+		for _, r := range idx.slowDomain {
+			if r.pos >= bestPos {
+				break
+			}
+			switch {
+			case r.re != nil:
+				if r.re.MatchString(host) {
+					bestPos = r.pos
+				}
+			case r.keyword != "":
+				if strings.Contains(lowerHost, r.keyword) {
+					bestPos = r.pos
+				}
+			case r.suffix != "":
+				if lowerHost == r.suffix || strings.HasSuffix(lowerHost, "."+r.suffix) {
+					bestPos = r.pos
+				}
+			}
+			if r.pos == bestPos {
+				break
+			}
+		}
+	}
+	if idx.firstMatch >= 0 && idx.firstMatch < bestPos {
+		bestPos = idx.firstMatch
+	}
+	if bestPos < len(idx.rules) {
+		return finishDiagnostic(host, idx.rules[bestPos], groups, idx.dynBefore[bestPos])
+	}
+	return model.RuleDiagnostic{Query: host, SkippedDynamic: idx.totalDynamic}
+}
+
 // DiagnoseRule evaluates query (a domain, URL, or IP address) against rules in
 // order and resolves the winning rule's target through groups. Rules that
 // require the core's compiled databases (GeoSite, GeoIP, RuleSet) cannot be
@@ -121,36 +336,35 @@ func DiagnoseRule(query string, rules []model.ActiveRule, groups []model.GroupVi
 		if rule.Disabled {
 			continue
 		}
-		typ := strings.ToUpper(strings.ReplaceAll(rule.Type, "-", ""))
-		switch typ {
-		case "DOMAIN":
+		switch canonicalRuleType(rule.Type) {
+		case ruleKindDomain:
 			if !isIP && strings.EqualFold(host, rule.Payload) {
 				return finishDiagnostic(host, rule, groups, skippedDynamic)
 			}
-		case "DOMAINSUFFIX":
+		case ruleKindDomainSuffix:
 			p := strings.ToLower(rule.Payload)
 			if !isIP && (lowerHost == p || strings.HasSuffix(lowerHost, "."+p)) {
 				return finishDiagnostic(host, rule, groups, skippedDynamic)
 			}
-		case "DOMAINKEYWORD":
+		case ruleKindDomainKeyword:
 			if !isIP && rule.Payload != "" && strings.Contains(lowerHost, strings.ToLower(rule.Payload)) {
 				return finishDiagnostic(host, rule, groups, skippedDynamic)
 			}
-		case "DOMAINREGEX":
+		case ruleKindDomainRegex:
 			if !isIP && rule.Payload != "" {
 				if re, err := regexp.Compile(rule.Payload); err == nil && re.MatchString(host) {
 					return finishDiagnostic(host, rule, groups, skippedDynamic)
 				}
 			}
-		case "IPCIDR", "IPCIDR6":
+		case ruleKindIPCIDR:
 			if isIP {
 				if prefix, err := netip.ParsePrefix(rule.Payload); err == nil && prefix.Contains(addr) {
 					return finishDiagnostic(host, rule, groups, skippedDynamic)
 				}
 			}
-		case "MATCH":
+		case ruleKindMatch:
 			return finishDiagnostic(host, rule, groups, skippedDynamic)
-		case "GEOSITE", "GEOIP", "RULESET", "SUBRULE", "AND", "OR", "NOT":
+		case ruleKindDynamic:
 			skippedDynamic++
 		}
 	}

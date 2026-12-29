@@ -17,6 +17,7 @@ import (
 type rulesInspectState struct {
 	rules       []model.ActiveRule
 	rulesGen    uint64
+	ruleIndex   *service.RuleIndex
 	providers   []model.ProviderSummary
 	loaded      bool
 	loading     bool
@@ -32,6 +33,12 @@ type rulesInspectState struct {
 	diagRulesGen  uint64
 	diagGroupsKey string
 	diagResult    model.RuleDiagnostic
+	// Cached active-rule filter result across redraws.
+	filterValid    bool
+	filterRulesGen uint64
+	filterRulesLen int
+	filterQuery    string
+	filterVisible  []model.ActiveRule
 }
 
 func (d *Dashboard) ensureRuleInspectLoaded() {
@@ -66,6 +73,10 @@ func (d *Dashboard) loadRuleInspect(ctx context.Context, win Updater) {
 	}
 	rules, rulesErr := d.services.RuleInspect.ListRules(ctx)
 	providers, provErr := d.services.RuleInspect.ListProviders(ctx)
+	var index *service.RuleIndex
+	if rulesErr == nil {
+		index = service.NewRuleIndex(rules)
+	}
 	win.Update(func() {
 		d.ruleInspect.loading = false
 		if rulesErr != nil {
@@ -73,8 +84,10 @@ func (d *Dashboard) loadRuleInspect(ctx context.Context, win Updater) {
 			return
 		}
 		d.ruleInspect.rules = rules
+		d.ruleInspect.ruleIndex = index
 		d.ruleInspect.rulesGen++
 		d.ruleInspect.diagValid = false
+		d.ruleInspect.filterValid = false
 		if provErr == nil {
 			d.ruleInspect.providers = providers
 		}
@@ -145,7 +158,7 @@ func (d *Dashboard) rulesView(c *ui.Context, t *ui.Theme, contentW float32) {
 		ui.Row(c.Key("rulesToolbar")).Wrap().Gap(gapSmall).GapY(gapSmall).AlignItems(ui.Center).Children(func() {
 			ui.TextInput(c.Key("rulesSearch"), &st.filter).
 				Placeholder(locales.RulesFilterPlaceholder()).Width(min(260, max(160, contentW*0.34)))
-			visible = filterActiveRules(st.rules, st.filter)
+			visible = d.visibleActiveRules()
 			captionText(c, t, locales.RulesCount(len(visible))).FontFeatures("tnum").NoWrap()
 			ui.Box(c).Grow(1)
 			button(c, buttonSpec{
@@ -301,7 +314,12 @@ func (d *Dashboard) diagnoseRuleCached() model.RuleDiagnostic {
 	if st.diagValid && st.diagQuery == st.diagnose && st.diagRulesGen == st.rulesGen && st.diagGroupsKey == groupsKey {
 		return st.diagResult
 	}
-	res := service.DiagnoseRule(st.diagnose, st.rules, d.view.Groups)
+	var res model.RuleDiagnostic
+	if st.ruleIndex != nil {
+		res = st.ruleIndex.Diagnose(st.diagnose, d.view.Groups)
+	} else {
+		res = service.DiagnoseRule(st.diagnose, st.rules, d.view.Groups)
+	}
 	st.diagValid = true
 	st.diagQuery = st.diagnose
 	st.diagRulesGen = st.rulesGen
@@ -321,6 +339,20 @@ func groupSelectionKey(groups []model.GroupView) string {
 	return b.String()
 }
 
+func (d *Dashboard) visibleActiveRules() []model.ActiveRule {
+	st := &d.ruleInspect
+	if st.filterValid && st.filterRulesGen == st.rulesGen && st.filterRulesLen == len(st.rules) && st.filterQuery == st.filter {
+		return st.filterVisible
+	}
+	out := filterActiveRules(st.rules, st.filter)
+	st.filterValid = true
+	st.filterRulesGen = st.rulesGen
+	st.filterRulesLen = len(st.rules)
+	st.filterQuery = st.filter
+	st.filterVisible = out
+	return out
+}
+
 func filterActiveRules(rules []model.ActiveRule, filter string) []model.ActiveRule {
 	q := strings.ToLower(strings.TrimSpace(filter))
 	if q == "" {
@@ -328,9 +360,7 @@ func filterActiveRules(rules []model.ActiveRule, filter string) []model.ActiveRu
 	}
 	var out []model.ActiveRule
 	for _, r := range rules {
-		if strings.Contains(strings.ToLower(r.Type), q) ||
-			strings.Contains(strings.ToLower(r.Payload), q) ||
-			strings.Contains(strings.ToLower(r.Proxy), q) {
+		if containsFold(r.Type, q) || containsFold(r.Payload, q) || containsFold(r.Proxy, q) {
 			out = append(out, r)
 		}
 	}

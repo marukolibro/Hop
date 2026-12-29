@@ -4,7 +4,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/i18n"
 
@@ -87,8 +89,10 @@ var (
 	multiplierPattern = regexp.MustCompile(`(?i)^\d+(\.\d+)?\s*[x×]$`)
 	// planKeywords mark entries providers add to the proxy list to show
 	// account details; they are not proxies.
-	planKeywords = []string{
+	hanPlanKeywords = []string{
 		"剩余", "流量", "到期", "过期", "重置", "官网", "套餐", "客服", "公告", "已用", "有效期",
+	}
+	asciiPlanKeywords = []string{
 		"expire", "traffic", "reset",
 	}
 	// planShapes find account details by their form, for providers that
@@ -114,6 +118,7 @@ func BuildView(snapshot model.Snapshot, mode string, catchAll string) model.Prox
 	if snapshot.Global.Name != "" {
 		byName[snapshot.Global.Name] = snapshot.Global
 	}
+	picks := make(map[string]string, len(byName))
 	groups := snapshot.Groups
 	if mode == model.ModeGlobal {
 		groups = append([]model.ProxyGroup{snapshot.Global}, snapshot.Groups...)
@@ -121,10 +126,10 @@ func BuildView(snapshot model.Snapshot, mode string, catchAll string) model.Prox
 	main := slices.IndexFunc(groups, func(g model.ProxyGroup) bool { return g.Type == model.GroupSelector })
 	view := model.ProxyView{Mode: mode, Groups: make([]model.GroupView, len(groups))}
 	for i, g := range groups {
-		view.Groups[i] = buildGroup(g, byName, snapshot)
+		view.Groups[i] = buildGroupWithPicks(g, byName, snapshot, picks)
 		view.Groups[i].Kind = groupKind(g, i == main, byName)
 		view.Groups[i].Pick = pickLabel(g.Selected)
-		if exit := finalPick(g.Name, byName); exit != "" {
+		if exit := finalPickCached(g.Name, byName, picks); exit != "" {
 			view.Groups[i].Exit = describeNode(exit, snapshot)
 		}
 	}
@@ -147,6 +152,10 @@ func BuildView(snapshot model.Snapshot, mode string, catchAll string) model.Prox
 }
 
 func buildGroup(g model.ProxyGroup, groups map[string]model.ProxyGroup, snapshot model.Snapshot) model.GroupView {
+	return buildGroupWithPicks(g, groups, snapshot, nil)
+}
+
+func buildGroupWithPicks(g model.ProxyGroup, groups map[string]model.ProxyGroup, snapshot model.Snapshot, picks map[string]string) model.GroupView {
 	selectable := g.Type == model.GroupSelector || g.Type == model.GroupURLTest || g.Type == model.GroupFallback
 	view := model.GroupView{Name: g.Name, Label: g.Name, Type: g.Type, Selected: g.Selected, Fixed: g.Fixed, Selectable: selectable, Service: ServiceOf(g.Name)}
 	regionIndex := map[string]int{}
@@ -158,7 +167,7 @@ func buildGroup(g model.ProxyGroup, groups map[string]model.ProxyGroup, snapshot
 		}
 		seen[name] = true
 		if _, isGroup := groups[name]; isGroup || name == "DIRECT" || name == "REJECT" {
-			view.Others = append(view.Others, optionNode(name, groups, snapshot))
+			view.Others = append(view.Others, optionNodeCached(name, groups, snapshot, picks))
 			continue
 		}
 		node := describeNode(name, snapshot)
@@ -239,6 +248,10 @@ func NodeTitle(node model.NodeView) string {
 // optionNode describes an option that is not a proxy: a group shows the
 // node it picks now and that node's delay.
 func optionNode(name string, groups map[string]model.ProxyGroup, snapshot model.Snapshot) model.NodeView {
+	return optionNodeCached(name, groups, snapshot, nil)
+}
+
+func optionNodeCached(name string, groups map[string]model.ProxyGroup, snapshot model.Snapshot, picks map[string]string) model.NodeView {
 	node := model.NodeView{Name: name, Title: name}
 	// A region's group names its flag once, in the line under the title.
 	if flag, isRegional := LeadingFlag(name); isRegional {
@@ -252,7 +265,7 @@ func optionNode(name string, groups map[string]model.ProxyGroup, snapshot model.
 		node.Via = locales.ViewReject()
 		return node
 	}
-	pick := finalPick(name, groups)
+	pick := finalPickCached(name, groups, picks)
 	if pick == "" {
 		return node
 	}
@@ -268,15 +281,29 @@ func optionNode(name string, groups map[string]model.ProxyGroup, snapshot model.
 // finalPick follows a group's choice through nested groups to a proxy, ""
 // when the chain ends without one.
 func finalPick(name string, groups map[string]model.ProxyGroup) string {
+	return finalPickCached(name, groups, nil)
+}
+
+func finalPickCached(name string, groups map[string]model.ProxyGroup, memo map[string]string) string {
+	if memo != nil {
+		if cached, ok := memo[name]; ok {
+			return cached
+		}
+	}
 	current := name
+	result := ""
 	for range len(groups) + 1 {
 		g, isGroup := groups[current]
 		if !isGroup {
-			return current
+			result = current
+			break
 		}
 		current = g.Selected
 	}
-	return ""
+	if memo != nil {
+		memo[name] = result
+	}
+	return result
 }
 
 // describeNode is ParseNode with what the core knows of the proxy: its
@@ -288,11 +315,43 @@ func describeNode(name string, snapshot model.Snapshot) model.NodeView {
 	return node
 }
 
+const nodeParseCacheMax = 4096
+
+type nodeParseKey struct {
+	locale string
+	name   string
+}
+
+var (
+	nodeParseCacheMu sync.RWMutex
+	nodeParseCache   = make(map[nodeParseKey]model.NodeView, 256)
+)
+
 // ParseNode takes a proxy name apart, as "🇯🇵日本高速01|CTCU|0.5x" into the
 // title "高速01", the tag "CTCU" and the multiplier "0.5x". A name without a
 // leading flag keeps its text whole, the region word included, and still gets
 // the flag of the region it names, as "GB-1-02" does.
 func ParseNode(name string, delays map[string]int) model.NodeView {
+	key := nodeParseKey{locale: i18n.Locale(), name: name}
+	nodeParseCacheMu.RLock()
+	node, ok := nodeParseCache[key]
+	nodeParseCacheMu.RUnlock()
+	if !ok {
+		node = parseNodeUncached(name)
+		nodeParseCacheMu.Lock()
+		if len(nodeParseCache) >= nodeParseCacheMax {
+			clear(nodeParseCache)
+		}
+		nodeParseCache[key] = node
+		nodeParseCacheMu.Unlock()
+	}
+	if ms, ok := delays[name]; ok {
+		node.Delay = model.Delay{Millis: ms, Measured: true}
+	}
+	return node
+}
+
+func parseNodeUncached(name string) model.NodeView {
 	flag, isRegional := LeadingFlag(name)
 	rest := strings.TrimSpace(strings.TrimPrefix(name, flag))
 	parts := strings.Split(rest, "|")
@@ -320,9 +379,6 @@ func ParseNode(name string, delays map[string]int) model.NodeView {
 		default:
 			node.Tags = append(node.Tags, part)
 		}
-	}
-	if ms, ok := delays[name]; ok {
-		node.Delay = model.Delay{Millis: ms, Measured: true}
 	}
 	return node
 }
@@ -435,11 +491,15 @@ func asciiLetter(b byte) bool {
 // LeadingFlag returns the flag emoji a name starts with: two regional
 // indicator symbols.
 func LeadingFlag(name string) (string, bool) {
-	runes := []rune(name)
-	if len(runes) < 2 || !isRegionalIndicator(runes[0]) || !isRegionalIndicator(runes[1]) {
+	r0, size0 := utf8.DecodeRuneInString(name)
+	if size0 == 0 || !isRegionalIndicator(r0) {
 		return "", false
 	}
-	return string(runes[:2]), true
+	r1, size1 := utf8.DecodeRuneInString(name[size0:])
+	if size1 == 0 || !isRegionalIndicator(r1) {
+		return "", false
+	}
+	return name[:size0+size1], true
 }
 
 func isRegionalIndicator(r rune) bool {
@@ -476,20 +536,80 @@ func isPlanNote(name string) bool {
 	if _, isRegional := LeadingFlag(name); isRegional {
 		return false
 	}
-	lower := strings.ToLower(name)
-	if slices.ContainsFunc(planKeywords, func(k string) bool { return strings.Contains(lower, k) }) {
+	for _, kw := range hanPlanKeywords {
+		if strings.Contains(name, kw) {
+			return true
+		}
+	}
+	for _, kw := range asciiPlanKeywords {
+		if containsASCIIFold(name, kw) {
+			return true
+		}
+	}
+	hasDigit := hasASCIIDigit(name)
+	if hasDigit && (planShapes[0].MatchString(name) || planShapes[1].MatchString(name)) {
 		return true
 	}
-	return slices.ContainsFunc(planShapes, func(p *regexp.Regexp) bool { return p.MatchString(name) })
+	if containsASCIIFold(name, "http") || containsASCIIFold(name, "www.") {
+		return planShapes[2].MatchString(name)
+	}
+	return false
+}
+
+func hasASCIIDigit(s string) bool {
+	for i := range len(s) {
+		if s[i] >= '0' && s[i] <= '9' {
+			return true
+		}
+	}
+	return false
+}
+
+func containsASCIIFold(s string, lowerNeedle string) bool {
+	n := len(lowerNeedle)
+	if n == 0 || n > len(s) {
+		return false
+	}
+	first := lowerNeedle[0]
+	limit := len(s) - n
+	for i := 0; i <= limit; i++ {
+		b := s[i]
+		if b >= 'A' && b <= 'Z' {
+			b += 'a' - 'A'
+		}
+		if b != first {
+			continue
+		}
+		matched := true
+		for j := 1; j < n; j++ {
+			c := s[i+j]
+			if c >= 'A' && c <= 'Z' {
+				c += 'a' - 'A'
+			}
+			if c != lowerNeedle[j] {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			return true
+		}
+	}
+	return false
 }
 
 // planNotes collects the account details providers list as proxies, once
 // each, in order.
 func planNotes(groups []model.ProxyGroup) []string {
 	var notes []string
+	seen := make(map[string]struct{})
 	for _, g := range groups {
 		for _, name := range g.Options {
-			if isPlanNote(name) && !slices.Contains(notes, name) {
+			if _, dup := seen[name]; dup {
+				continue
+			}
+			seen[name] = struct{}{}
+			if isPlanNote(name) {
 				notes = append(notes, strings.TrimFunc(name, unicode.IsSpace))
 			}
 		}

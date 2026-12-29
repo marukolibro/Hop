@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -31,6 +32,7 @@ import (
 	"hop/internal/repository/lan"
 	"hop/internal/repository/logfile"
 	"hop/internal/repository/mcpauth"
+	"hop/internal/repository/mcpclient"
 	"hop/internal/repository/mihomo"
 	"hop/internal/repository/procmem"
 	"hop/internal/repository/profile"
@@ -311,7 +313,9 @@ func run() (err error) {
 	var (
 		releaseOnce sync.Once
 		mcpService  *service.MCPService
+		coreDone    = make(chan struct{})
 	)
+	close(coreDone)
 	release := func() {
 		releaseOnce.Do(func() {
 			releaseCtx, releaseDone := context.WithTimeout(context.Background(), quitReleaseTimeout)
@@ -323,10 +327,15 @@ func run() (err error) {
 			if err := systemProxy.Disable(releaseCtx); err != nil {
 				slog.Error("could not clear the system proxy at quit", "error", err)
 			}
-			// Cancel background watchers before stopping the helper's core so
-			// WebSocket streams exit quietly instead of logging closed-socket
-			// warnings and errors during a normal quit.
+			// Cancel background watchers and wait for any in-flight core
+			// startup goroutine before stopping the helper's core or runner so
+			// quitting mid-launch never races Start against Stop.
 			cancel()
+			select {
+			case <-coreDone:
+			case <-releaseCtx.Done():
+				slog.Warn("timed out waiting for core startup to finish at quit")
+			}
 			if err := tun.Release(releaseCtx); err != nil {
 				slog.Error("could not stop the helper's core at quit", "error", err)
 			}
@@ -341,14 +350,7 @@ func run() (err error) {
 	}
 	mygo.App.OnQuit(release)
 	defer release()
-	// Where the core runs settles before any starts: under the helper when
-	// it is installed in this app's version (a core a crashed Hop left
-	// running there is adopted), with TUN as the setting asks. A failure runs
-	// Hop's own core rather than none.
-	underHelper, helperErr := tun.Startup(ctx, userSettings.Tun)
-	if helperErr != nil {
-		slog.Error("could not start the core under the helper; running Hop's own core", "error", helperErr)
-	}
+
 	portService := service.NewMixedPortService(portState, store, mihomo.PortProbe{}, profiles, systemProxy, runner, ownPorts)
 	proxyService := service.NewProxyService(client)
 	modeService := service.NewModeService(client, store)
@@ -381,6 +383,11 @@ func run() (err error) {
 		GOOS:          runtime.GOOS,
 	}, mcpTokenState.Verify, nil)
 	mcpService = service.NewMCPService(mcpauth.NewStore(cfg.AppDir), mcpTokenState, mcpServer, cfg.MCPAddr)
+	if homeDir, homeErr := os.UserHomeDir(); homeErr == nil {
+		mcpService.SetClientStore(mcpclient.NewStore(homeDir, userConfigDir, runtime.GOOS))
+	} else {
+		slog.Warn("could not locate user home dir for MCP client auto-setup", "error", homeErr)
+	}
 	if err := mcpService.Startup(ctx, userSettings.MCPEnabled, userSettings.MCPMode); err != nil {
 		slog.Error("could not prepare local MCP server", "error", err)
 	}
@@ -415,15 +422,55 @@ func run() (err error) {
 	// The dashboard hears what supervision does after a crash before the
 	// core starts, so the first crash cannot go unreported.
 	runner.OnRestart(dashboard.ReportCoreRestart)
-	if !underHelper {
-		startupConfig, err := profiles.StartupConfig()
-		if err != nil {
-			return err
+
+	// Start the core (under the helper or directly) in the background so the
+	// native window opens immediately in the connecting state.
+	coreReady := make(chan error, 1)
+	coreReadyDone := make(chan struct{})
+	var coreStartErr atomic.Pointer[error]
+	coreDone = make(chan struct{})
+	dashboard.SetCoreReady(coreReady)
+	mcpServer.SetCoreReady(func(waitCtx context.Context) error {
+		select {
+		case <-coreReadyDone:
+			if p := coreStartErr.Load(); p != nil && *p != nil {
+				return *p
+			}
+			return nil
+		case <-waitCtx.Done():
+			return waitCtx.Err()
 		}
-		if err := startCore(ctx, runner, profiles, portService, mihomo.PortProbe{}, instance.MixedPort, startupConfig); err != nil {
-			return err
+	})
+	go func() {
+		defer close(coreDone)
+		finish := func(startErr error) {
+			if startErr != nil {
+				coreStartErr.Store(&startErr)
+			}
+			close(coreReadyDone)
+			coreReady <- startErr
 		}
-	}
+		underHelper, helperErr := tun.Startup(ctx, userSettings.Tun)
+		if helperErr != nil {
+			slog.Error("could not start the core under the helper; running Hop's own core", "error", helperErr)
+		}
+		if ctx.Err() != nil {
+			finish(ctx.Err())
+			return
+		}
+		if !underHelper {
+			startupConfig, cfgErr := profiles.StartupConfig()
+			if cfgErr != nil {
+				finish(cfgErr)
+				return
+			}
+			if startErr := startCore(ctx, runner, profiles, portService, mihomo.PortProbe{}, instance.MixedPort, startupConfig); startErr != nil {
+				finish(startErr)
+				return
+			}
+		}
+		finish(nil)
+	}()
 
 	// Register OnOpenURL before App.Run so cold-launch clash:// deep links are
 	// captured and delivered once the window and menu bar are ready.

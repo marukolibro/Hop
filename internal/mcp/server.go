@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -18,6 +19,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"hop/internal/model"
+	"hop/internal/service"
 )
 
 const (
@@ -25,6 +27,8 @@ const (
 	sessionTimeout    = 30 * time.Minute
 	maxRequestBytes   = 1 << 20
 	readHeaderTimeout = 5 * time.Second
+	coreWaitTimeout   = 5 * time.Second
+	ruleCacheTTL      = 10 * time.Second
 	defaultListLimit  = 50
 	maxListLimit      = 200
 )
@@ -56,6 +60,7 @@ type SubscriptionService interface {
 
 type CustomRulesService interface {
 	List() ([]model.CustomRule, error)
+	Save(ctx context.Context, rules []model.CustomRule) error
 	Upsert(ctx context.Context, incoming []model.CustomRule, insertAt *int) ([]model.CustomRule, int, int, error)
 	Delete(ctx context.Context, targets []model.CustomRule, indexes []int) ([]model.CustomRule, int, error)
 	SetEnabled(ctx context.Context, ruleType string, value string, index *int, enabled bool) ([]model.CustomRule, error)
@@ -156,6 +161,22 @@ type Server struct {
 	onChangeMu sync.RWMutex
 	onChange   func(model.MCPChangeEvent)
 
+	waitCoreMu sync.RWMutex
+	waitCoreFn func(context.Context) error
+
+	ruleCacheMu    sync.Mutex
+	ruleCacheEpoch int
+	ruleCacheAt    time.Time
+	ruleCacheRules []model.ActiveRule
+	ruleCacheIndex *service.RuleIndex
+
+	auditMu  sync.Mutex
+	audit    []auditRecord
+	auditSeq atomic.Int64
+
+	callCount    atomic.Int64
+	lastActivity atomic.Int64
+
 	mu            sync.Mutex
 	mode          atomic.Pointer[model.MCPMode]
 	mcpServer     *mcp.Server
@@ -177,6 +198,7 @@ func NewServer(deps Deps, verifyToken func(string) bool, onChange func(model.MCP
 		verifyToken: verifyToken,
 		onChange:    onChange,
 	}
+	s.viewEpoch.Store(1)
 	initialMode := model.MCPModeReadOnly
 	s.mode.Store(&initialMode)
 	s.mcpServer = mcp.NewServer(
@@ -189,11 +211,70 @@ func NewServer(deps Deps, verifyToken func(string) bool, onChange func(model.MCP
 			Instructions: serverInstructions(),
 		},
 	)
+	s.mcpServer.AddReceivingMiddleware(s.requestMiddleware)
 	s.registerReadTools()
 	s.registerResources()
 	s.registerPrompts()
 	s.ResetSessions()
 	return s
+}
+
+// SetCoreReady installs a gate invoked before tools/call and resources/read so
+// requests arriving during async core startup wait cleanly instead of failing.
+func (s *Server) SetCoreReady(fn func(context.Context) error) {
+	s.waitCoreMu.Lock()
+	defer s.waitCoreMu.Unlock()
+	s.waitCoreFn = fn
+}
+
+func (s *Server) waitCore(ctx context.Context) error {
+	s.waitCoreMu.RLock()
+	fn := s.waitCoreFn
+	s.waitCoreMu.RUnlock()
+	if fn == nil {
+		return nil
+	}
+	waitCtx, cancel := context.WithTimeout(ctx, coreWaitTimeout)
+	defer cancel()
+	return fn(waitCtx)
+}
+
+func (s *Server) requestMiddleware(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		if method == "tools/call" || method == "resources/read" {
+			if err := s.waitCore(ctx); err != nil {
+				slog.Warn("MCP request blocked waiting for core", "method", method, "error", err)
+				return nil, fmt.Errorf("Hop core is not ready yet: %w", err)
+			}
+		}
+		start := time.Now()
+		res, err := next(ctx, method, req)
+		dur := time.Since(start)
+		if method == "tools/call" || method == "resources/read" {
+			s.callCount.Add(1)
+			s.lastActivity.Store(time.Now().UnixNano())
+			tool := ""
+			if callReq, ok := req.(*mcp.CallToolRequest); ok && callReq.Params != nil {
+				tool = callReq.Params.Name
+			}
+			if err != nil {
+				slog.Warn("MCP request failed", "method", method, "tool", tool, "duration_ms", dur.Milliseconds(), "ok", false)
+			} else {
+				slog.Info("MCP request handled", "method", method, "tool", tool, "duration_ms", dur.Milliseconds(), "ok", true)
+			}
+		}
+		return res, err
+	}
+}
+
+// Stats returns the total handled tool/resource call count and last activity time.
+func (s *Server) Stats() (int64, time.Time) {
+	calls := s.callCount.Load()
+	ns := s.lastActivity.Load()
+	if ns == 0 {
+		return calls, time.Time{}
+	}
+	return calls, time.Unix(0, ns)
 }
 
 // SetOnChange installs or replaces the callback invoked after any write tool succeeds.
@@ -343,8 +424,47 @@ func (s *Server) notify(kind model.MCPChangeKind, tool string, action model.MCPC
 	}
 }
 
-func (s *Server) bumpEpoch() int {
-	return int(s.viewEpoch.Add(1))
+func (s *Server) currentEpoch() int {
+	return int(s.viewEpoch.Load())
+}
+
+// InvalidateCache advances the proxy-view epoch and drops the cached rule index
+// after any mutation that can change active rules, groups, or config.
+func (s *Server) InvalidateCache() {
+	s.viewEpoch.Add(1)
+	s.ruleCacheMu.Lock()
+	s.ruleCacheRules = nil
+	s.ruleCacheIndex = nil
+	s.ruleCacheEpoch = 0
+	s.ruleCacheAt = time.Time{}
+	s.ruleCacheMu.Unlock()
+}
+
+func (s *Server) cachedRulesAndIndex(ctx context.Context) ([]model.ActiveRule, *service.RuleIndex, error) {
+	epoch := s.currentEpoch()
+	now := time.Now()
+	s.ruleCacheMu.Lock()
+	if s.ruleCacheIndex != nil && s.ruleCacheEpoch == epoch && now.Sub(s.ruleCacheAt) < ruleCacheTTL {
+		rules, idx := s.ruleCacheRules, s.ruleCacheIndex
+		s.ruleCacheMu.Unlock()
+		return rules, idx, nil
+	}
+	s.ruleCacheMu.Unlock()
+
+	rules, err := s.deps.RuleInspect.ListRules(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	idx := service.NewRuleIndex(rules)
+	s.ruleCacheMu.Lock()
+	if s.currentEpoch() == epoch {
+		s.ruleCacheRules = rules
+		s.ruleCacheIndex = idx
+		s.ruleCacheEpoch = epoch
+		s.ruleCacheAt = time.Now()
+	}
+	s.ruleCacheMu.Unlock()
+	return rules, idx, nil
 }
 
 func (s *Server) securityMiddleware(port string, next http.Handler) http.Handler {
@@ -423,5 +543,5 @@ func marshalResourceJSON(v any) (string, error) {
 }
 
 func serverInstructions() string {
-	return "Hop is a local native mihomo proxy desktop client. Inspect status, diagnose routes, and adjust rules/nodes/settings safely. System proxy, TUN, LAN sharing, subscription credentials, and public exit IP are intentionally not exposed."
+	return "Hop is a local native mihomo proxy desktop client. Inspect status, diagnose routes (diagnose_route includes live connection matches), preview rule edits with preview_custom_rules before changing rules, use pick_fastest_node to test/switch optimal nodes in one call, and adjust rules/nodes/settings safely. System proxy, TUN, LAN sharing, subscription credentials, and public exit IP are intentionally not exposed."
 }

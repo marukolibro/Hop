@@ -198,10 +198,80 @@ func (arc markArc) trimmed() (markPoint, markPoint, markPoint) {
 // encodeTrayIcon is img as the PNG the menu bar takes.
 func encodeTrayIcon(img image.Image) ([]byte, error) {
 	var out bytes.Buffer
-	if err := png.Encode(&out, img); err != nil {
+	enc := png.Encoder{CompressionLevel: png.BestSpeed}
+	if err := enc.Encode(&out, img); err != nil {
 		return nil, fmt.Errorf("encode tray icon: %w", err)
 	}
 	return out.Bytes(), nil
+}
+
+// trayIconCache caches resting menu bar bitmaps and PNGs and reuses the
+// compositing canvas and encoding buffer across speed refreshes. It is used on
+// the main thread only.
+type trayIconCache struct {
+	arcsMask *image.Alpha
+	marks    [4][2]*image.NRGBA
+	markPNG  [4][2][]byte
+	canvas   *image.NRGBA
+	buf      bytes.Buffer
+	encoder  png.Encoder
+}
+
+func newTrayIconCache(arcsMask *image.Alpha) *trayIconCache {
+	return &trayIconCache{
+		arcsMask: arcsMask,
+		encoder:  png.Encoder{CompressionLevel: png.BestSpeed},
+	}
+}
+
+func darkIndex(dark bool) int {
+	if dark {
+		return 1
+	}
+	return 0
+}
+
+func (c *trayIconCache) restingMark(state trayState, dark bool) *image.NRGBA {
+	di := darkIndex(dark)
+	if mark := c.marks[state][di]; mark != nil {
+		return mark
+	}
+	mark := trayMarkImage(c.arcsMask, state, dark, 0)
+	c.marks[state][di] = mark
+	return mark
+}
+
+func (c *trayIconCache) restingPNG(state trayState, dark bool) ([]byte, error) {
+	di := darkIndex(dark)
+	if raw := c.markPNG[state][di]; raw != nil {
+		return raw, nil
+	}
+	raw, err := encodeTrayIcon(c.restingMark(state, dark))
+	if err != nil {
+		return nil, err
+	}
+	c.markPNG[state][di] = raw
+	return raw, nil
+}
+
+// composeSpeedPNG composites mark and speed into a reused canvas and encodes
+// it with BestSpeed compression. The returned slice is valid until the next
+// call to composeSpeedPNG.
+func (c *trayIconCache) composeSpeedPNG(mark *image.NRGBA, speed *image.RGBA) ([]byte, error) {
+	gap := traySpeedGap * trayScale
+	w := markSize + gap + speed.Bounds().Dx()
+	if c.canvas == nil || c.canvas.Rect.Dx() != w || c.canvas.Rect.Dy() != markSize {
+		c.canvas = image.NewNRGBA(image.Rect(0, 0, w, markSize))
+	} else {
+		clear(c.canvas.Pix)
+	}
+	draw.Draw(c.canvas, mark.Bounds(), mark, image.Point{}, draw.Src)
+	draw.Draw(c.canvas, speed.Bounds().Add(image.Point{X: markSize + gap}), speed, image.Point{}, draw.Src)
+	c.buf.Reset()
+	if err := c.encoder.Encode(&c.buf, c.canvas); err != nil {
+		return nil, fmt.Errorf("encode tray icon: %w", err)
+	}
+	return c.buf.Bytes(), nil
 }
 
 // trayArcsMask precomputes the 4x4 supersampled alpha coverage of the tray
@@ -229,21 +299,25 @@ func trayMarkImage(arcsMask *image.Alpha, state trayState, dark bool, ballLift f
 	vis := trayVisualFor(state, dark)
 	ball := markPoint{x: trayBall.x, y: trayBall.y - ballLift}
 	img := image.NewNRGBA(image.Rect(0, 0, markSize, markSize))
+	var gradR, gradG, gradB [markSize]uint8
+	for x := range markSize {
+		gradR[x], gradG[x], gradB[x] = gradientAt(vis.from, vis.to, float64(x)+0.5)
+	}
 	for y := range markSize {
+		maskRow := y * arcsMask.Stride
+		pixRow := y * img.Stride
 		for x := range markSize {
-			arcCov := float64(arcsMask.AlphaAt(x, y).A) / 255
+			arcCov := float64(arcsMask.Pix[maskRow+x]) / 255
 			ballCov := trayBallCoverage(float64(x), float64(y), ball, vis.hollowBall)
 			cov := max(arcCov, ballCov) * vis.alpha
 			if cov <= 0 {
 				continue
 			}
-			r, g, b := gradientAt(vis.from, vis.to, float64(x)+0.5)
-			img.SetNRGBA(x, y, color.NRGBA{
-				R: r,
-				G: g,
-				B: b,
-				A: uint8(math.Round(min(1, cov) * 255)),
-			})
+			off := pixRow + x*4
+			img.Pix[off] = gradR[x]
+			img.Pix[off+1] = gradG[x]
+			img.Pix[off+2] = gradB[x]
+			img.Pix[off+3] = uint8(math.Round(min(1, cov) * 255))
 		}
 	}
 	return img
@@ -450,6 +524,7 @@ const (
 // MenuBar.
 type traySpeedPainter struct {
 	tester *ui.Tester
+	buf    *image.RGBA
 	rates  [2]string
 	ink    ui.Color
 }
@@ -469,16 +544,17 @@ func newTraySpeedPainter() *traySpeedPainter {
 	return p
 }
 
-// draw returns the column with up over down in ink: a copy, since the renderer
-// draws the next column into the same pixels.
+// draw returns the column with up over down in ink inside a reused buffer.
 func (p *traySpeedPainter) draw(up string, down string, ink ui.Color) *image.RGBA {
 	p.rates = [2]string{up, down}
 	p.ink = ink
 	p.tester.Frame()
 	frame := p.tester.Image()
-	column := image.NewRGBA(frame.Rect)
-	draw.Draw(column, column.Rect, frame, frame.Rect.Min, draw.Src)
-	return column
+	if p.buf == nil || p.buf.Rect != frame.Rect {
+		p.buf = image.NewRGBA(frame.Rect)
+	}
+	draw.Draw(p.buf, p.buf.Rect, frame, frame.Rect.Min, draw.Src)
+	return p.buf
 }
 
 // traySpeedIcon draws mark with speed beside it, as the PNG the menu bar

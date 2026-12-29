@@ -147,6 +147,7 @@ func (d *Dashboard) saveSettings(next model.Settings) {
 		return
 	}
 	d.settings = newSettingsState(next)
+	d.menuBarSpeed.Store(next.MenuBarSpeed)
 	mygo.Theme.SetSource(AppearanceSource(next))
 	if next.Language != previous.Language {
 		mygo.App.SetLocale(string(next.Language))

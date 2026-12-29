@@ -97,6 +97,11 @@ type MCPService interface {
 	Status() model.MCPStatus
 	Apply(ctx context.Context, enabled bool, mode model.MCPMode) (model.MCPStatus, error)
 	ResetToken(ctx context.Context) (model.MCPStatus, error)
+	Clients() []model.MCPClientInfo
+	InstallClient(clientID string) (model.MCPClientInfo, error)
+	SyncOutdatedClients() (int, error)
+	AuditLog() []model.MCPAuditEntry
+	Undo(ctx context.Context, id string) (model.MCPAuditEntry, error)
 }
 
 // PortService changes the port Hop's proxy listens on.
@@ -342,9 +347,10 @@ type subscriptionsState struct {
 
 // connectionsState is what the connections page shows and edits.
 type connectionsState struct {
-	data   model.Connections
-	list   ui.ListState
-	filter string
+	data    model.Connections
+	dataGen uint64
+	list    ui.ListState
+	filter  string
 	// routeFilter narrows connections: 0 = all, 1 = proxy, 2 = direct.
 	routeFilter int
 	// sort orders visible connections: 0 = newest, 1 = traffic, 2 = host.
@@ -353,15 +359,34 @@ type connectionsState struct {
 	// recording continues in the background.
 	paused         bool
 	pausedSnapshot model.Connections
+
+	cacheValid    bool
+	cacheGen      uint64
+	cachePaused   bool
+	cacheLen      int
+	cacheUpload   int64
+	cacheDownload int64
+	cacheFilter   string
+	cacheRoute    int
+	cacheSort     int
+	cacheVisible  []model.Connection
 }
 
 // logsState is what the log page shows and edits.
 type logsState struct {
-	entries []model.LogEntry
-	list    ui.ListState
+	entries    []model.LogEntry
+	entriesGen uint64
+	list       ui.ListState
 	// level is the index of the level filter: all, warnings and up, errors.
 	level  int
 	filter string
+
+	filterValid   bool
+	filterGen     uint64
+	filterLen     int
+	filterLevel   int
+	filterQuery   string
+	filterVisible []model.LogEntry
 }
 
 // Dashboard is the main window's state. Everything but the fields set in
@@ -502,10 +527,14 @@ type Dashboard struct {
 	coreFailed       atomic.Bool
 	uiPage           atomic.Int32
 	uiActivity       atomic.Int32
+	uiManaging       atomic.Bool
+	menuBarSpeed     atomic.Bool
 	statsDirty       atomic.Bool
 	activeTrafficSrc atomic.Pointer[model.TrafficSource]
 	pendingConns     atomic.Pointer[model.Connections]
 	pendingMem       atomic.Pointer[model.Memory]
+	trafficBufMu     sync.Mutex
+	trafficBuf       []model.Traffic
 	logBufMu         sync.Mutex
 	logBuf           []model.LogEntry
 	// coreRestarts carries what the runner's supervision did after the core
@@ -515,9 +544,17 @@ type Dashboard struct {
 
 	// onTraffic, when set, hears every traffic sample on the UI thread.
 	onTraffic func(model.Traffic)
+	// onTrayWake, when set, runs fn on the main thread without invalidating
+	// the main window when only the menu bar speed changed.
+	onTrayWake func(func())
 	// onTrayChange, when set, notifies the menu bar after synchronous UI edits
 	// that affect the tray icon (such as toggling menu bar speed or language).
 	onTrayChange func()
+
+	// coreReady, when set before Start, delays core-dependent startup work
+	// until the core has finished booting in the background.
+	coreReady    <-chan error
+	coreStarting bool
 
 	// opCtx/opWin are the context and updater Start got, for late starters such
 	// as dialog submits.
@@ -570,12 +607,28 @@ func NewDashboard(services Services, proxyHost string, settings model.Settings, 
 	}
 	if services.MCP != nil {
 		d.mcp = newMCPUIState(services.MCP.Status())
+		d.mcp.clients = services.MCP.Clients()
+		d.mcp.audit = services.MCP.AuditLog()
 	}
 	d.logs.list.FollowEnd = true
 	d.winVisible.Store(true)
+	d.menuBarSpeed.Store(settings.MenuBarSpeed)
 	d.syncTrafficSource()
 	d.stats = services.Traffic.Summary(time.Now())
 	return d
+}
+
+// SetCoreReady configures Start to defer core-dependent watchers and probes
+// until ready receives nil (or reports a startup failure).
+func (d *Dashboard) SetCoreReady(ready <-chan error) {
+	d.coreReady = ready
+	d.coreStarting = ready != nil
+}
+
+// OnTrayWake registers a main-thread dispatcher for tray-only traffic updates
+// that must not invalidate the main window. Call it before Start.
+func (d *Dashboard) OnTrayWake(fn func(func())) {
+	d.onTrayWake = fn
 }
 
 // SetDevInstance marks the dashboard as an isolated development instance so
@@ -632,6 +685,7 @@ func (d *Dashboard) drainPendingLogs() {
 	d.logBuf = nil
 	d.logBufMu.Unlock()
 	d.logs.entries = service.AppendLogs(d.logs.entries, batch, logLimit)
+	d.logs.entriesGen++
 }
 
 func (d *Dashboard) clearLogs() {
@@ -641,13 +695,49 @@ func (d *Dashboard) clearLogs() {
 	d.logBufMu.Unlock()
 	clear(d.logs.entries)
 	d.logs.entries = d.logs.entries[:0]
+	d.logs.entriesGen++
 }
 
-// syncPendingBackground applies the latest background connection, memory, and
-// traffic summary snapshots on the UI thread.
+func (d *Dashboard) bufferTraffic(sample model.Traffic) {
+	d.trafficBufMu.Lock()
+	if len(d.trafficBuf) < homeTrafficHistoryMax {
+		d.trafficBuf = append(d.trafficBuf, sample)
+	} else {
+		copy(d.trafficBuf, d.trafficBuf[1:])
+		d.trafficBuf[len(d.trafficBuf)-1] = sample
+	}
+	d.trafficBufMu.Unlock()
+}
+
+func (d *Dashboard) drainPendingTraffic() (model.Traffic, bool) {
+	d.trafficBufMu.Lock()
+	if len(d.trafficBuf) == 0 {
+		d.trafficBufMu.Unlock()
+		return model.Traffic{}, false
+	}
+	batch := d.trafficBuf
+	d.trafficBuf = nil
+	d.trafficBufMu.Unlock()
+	for _, sample := range batch {
+		d.last = sample
+		d.recordTrafficSample(sample)
+	}
+	return d.last, true
+}
+
+func (d *Dashboard) syncPendingTrafficOnly() {
+	if latest, ok := d.drainPendingTraffic(); ok && d.onTraffic != nil {
+		d.onTraffic(latest)
+	}
+}
+
+// syncPendingBackground applies the latest background traffic, connection,
+// memory, and traffic summary snapshots on the UI thread.
 func (d *Dashboard) syncPendingBackground() {
+	d.syncPendingTrafficOnly()
 	if conns := d.pendingConns.Swap(nil); conns != nil {
 		d.connections.data = *conns
+		d.connections.dataGen++
 	}
 	if mem := d.pendingMem.Swap(nil); mem != nil {
 		d.memory, d.memoryKnown = *mem, true
@@ -838,6 +928,32 @@ func (d *Dashboard) Start(ctx context.Context, win Updater) {
 	go d.loadSubscriptions(ctx, win)
 	go d.loadRules(ctx, win)
 	go d.loadGeodata(ctx, win)
+	d.openAtLogin = d.services.LoginItem.OpenAtLogin()
+	go d.watchCoreRestarts(ctx, win)
+	if d.coreReady == nil {
+		d.startCoreWork(ctx, win)
+		return
+	}
+	ready := d.coreReady
+	go func() {
+		select {
+		case <-ctx.Done():
+			return
+		case err := <-ready:
+			win.Update(func() {
+				d.coreStarting = false
+				if err != nil {
+					d.failConnection(actionLoadGroups, err)
+					return
+				}
+				d.port.input = strconv.Itoa(d.services.Port.Current())
+				d.startCoreWork(ctx, win)
+			})
+		}
+	}()
+}
+
+func (d *Dashboard) startCoreWork(ctx context.Context, win Updater) {
 	go d.startupTest(ctx, win, d.viewGen)
 	go d.loadCore(ctx, win)
 	go d.startSystemProxy(ctx, win, d.settings.settings.SystemProxy)
@@ -845,9 +961,7 @@ func (d *Dashboard) Start(ctx context.Context, win Updater) {
 	go d.readLAN(ctx, win)
 	go d.watchNetState(ctx, win)
 	go d.watchServicesRefresh(ctx, win)
-	d.openAtLogin = d.services.LoginItem.OpenAtLogin()
 	d.startWatchers(ctx, win)
-	go d.watchCoreRestarts(ctx, win)
 	go d.runUpdateScheduler(ctx, win)
 }
 
@@ -1008,16 +1122,39 @@ func keepActiveGroup(view model.ProxyView, current string) string {
 }
 
 func (d *Dashboard) watchTraffic(ctx context.Context, win Updater) {
+	var (
+		lastTrayKey string
+		hasTrayKey  bool
+	)
 	keepStreaming(ctx, actionWatchTraffic, func(ctx context.Context, delivered func()) error {
 		return d.services.Proxies.WatchTraffic(ctx, func(sample model.Traffic) {
 			delivered()
-			win.Update(func() {
-				d.last = sample
-				d.recordTrafficSample(sample)
-				if d.onTraffic != nil {
-					d.onTraffic(sample)
+			d.bufferTraffic(sample)
+			page := d.uiPage.Load()
+			needWindow := d.winVisible.Load() && ((page == pageNodes && !d.uiManaging.Load()) || (page == pageActivity && d.uiActivity.Load() == activityConnections))
+			needPanel := d.panelOpen.Load()
+			needTray := menuBarFitsSpeed() && d.menuBarSpeed.Load()
+			trayChanged := false
+			if needTray {
+				key := compactRate(sample.Up) + "/" + compactRate(sample.Down)
+				if !hasTrayKey || key != lastTrayKey {
+					trayChanged = true
+					lastTrayKey, hasTrayKey = key, true
 				}
-			})
+			} else {
+				hasTrayKey = false
+			}
+			if needWindow || needPanel {
+				win.Update(d.syncPendingBackground)
+				return
+			}
+			if trayChanged {
+				if d.onTrayWake != nil {
+					d.onTrayWake(d.syncPendingTrafficOnly)
+					return
+				}
+				win.Update(d.syncPendingTrafficOnly)
+			}
 		})
 	}, streamRetryDelay, func(err error) {
 		win.Update(func() { d.failConnection(actionWatchTraffic, err) })
@@ -1068,7 +1205,11 @@ func (d *Dashboard) watchConnections(ctx context.Context, win Updater) {
 			d.statsDirty.Store(true)
 			snap := conns
 			d.pendingConns.Store(&snap)
-			if d.winVisible.Load() {
+			page := d.uiPage.Load()
+			showConnsOrStats := (page == pageNodes && !d.uiManaging.Load()) ||
+				(page == pageActivity && d.uiActivity.Load() == activityConnections) ||
+				page == pageStats
+			if d.winVisible.Load() && showConnsOrStats {
 				win.Update(d.syncPendingBackground)
 			}
 		})
@@ -1259,6 +1400,8 @@ var (
 func (d *Dashboard) View(c *ui.Context) {
 	d.uiPage.Store(int32(d.page))
 	d.uiActivity.Store(int32(d.activity))
+	d.uiManaging.Store(d.subscription.managing)
+	d.menuBarSpeed.Store(d.settings.settings.MenuBarSpeed)
 	d.syncPendingBackground()
 	if d.pendingToast != "" {
 		c.Toast(d.pendingToast)

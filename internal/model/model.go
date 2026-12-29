@@ -694,12 +694,14 @@ const (
 
 // MCPStatus is the live state of Hop's local MCP server shown in Settings.
 type MCPStatus struct {
-	Enabled  bool
-	Running  bool
-	Mode     MCPMode
-	Endpoint string
-	Token    string
-	Error    string
+	Enabled      bool
+	Running      bool
+	Mode         MCPMode
+	Endpoint     string
+	Token        string
+	Error        string
+	LastActivity time.Time
+	CallCount    int64
 }
 
 // MCPChangeKind identifies which slice of Hop state an MCP write tool updated.
@@ -737,6 +739,8 @@ const (
 	MCPChangeRefreshSubscriptions MCPChangeAction = "refresh_subscriptions"
 	MCPChangeUpdateProviders      MCPChangeAction = "update_providers"
 	MCPChangeUpdateSettings       MCPChangeAction = "update_settings"
+	MCPChangePickFastestNode      MCPChangeAction = "pick_fastest_node"
+	MCPChangeUndo                 MCPChangeAction = "undo"
 )
 
 // MCPChangeFields carries typed values used to format an MCP change toast.
@@ -760,6 +764,40 @@ type MCPChangeEvent struct {
 	Tool   string
 	Action MCPChangeAction
 	Fields MCPChangeFields
+}
+
+// MCPAuditEntry describes one recorded MCP write operation and whether it can
+// still be undone from Hop Settings.
+type MCPAuditEntry struct {
+	ID         string
+	Timestamp  time.Time
+	Tool       string
+	Kind       MCPChangeKind
+	Action     MCPChangeAction
+	Fields     MCPChangeFields
+	DurationMs int64
+	Undoable   bool
+	Undone     bool
+}
+
+// MCPClientState describes whether a local AI client is detected and synced
+// with Hop's active MCP endpoint and bearer token.
+type MCPClientState string
+
+const (
+	MCPClientNotInstalled MCPClientState = "not_installed"
+	MCPClientAvailable    MCPClientState = "available"
+	MCPClientConnected    MCPClientState = "connected"
+	MCPClientOutdated     MCPClientState = "outdated"
+)
+
+// MCPClientInfo describes one supported local AI agent client and its MCP
+// registration status.
+type MCPClientInfo struct {
+	ID         string
+	Name       string
+	ConfigPath string
+	State      MCPClientState
 }
 
 // LANCredential is the account other devices give to use Hop's proxy port.

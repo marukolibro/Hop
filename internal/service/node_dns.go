@@ -73,15 +73,9 @@ func readNodeHosts(p subscriptionProfile) (nodeEntries, error) {
 	if err := node.Decode(&hosts); err != nil {
 		return nodeEntries{}, fmt.Errorf("read the subscription's hosts: %w", err)
 	}
-	var proxies []struct {
-		Server string `yaml:"server"`
-	}
-	if err := p.proxies.Decode(&proxies); err != nil {
-		return nodeEntries{}, fmt.Errorf("read the subscription's proxy servers: %w", err)
-	}
-	servers := make(map[string]bool, len(proxies))
-	for _, proxy := range proxies {
-		servers[proxy.Server] = true
+	servers := make(map[string]bool, len(p.proxyServerList))
+	for _, server := range p.proxyServerList {
+		servers[server] = true
 	}
 	entries := nodeEntries{hosts: map[string]yaml.Node{}}
 	for _, name := range sortedKeys(hosts) {
@@ -150,26 +144,25 @@ func applyNodeEntries(cfg *runtimeConfig, entries nodeEntries, servers []string,
 	return nil
 }
 
-// proxyServers names every server the profile's proxies connect to.
+// proxyServers names every domain server the profile's proxies connect to.
 func proxyServers(p subscriptionProfile) ([]string, error) {
-	if p.proxies.IsZero() {
+	if len(p.proxyServerList) == 0 {
 		return nil, nil
 	}
-	var proxies []struct {
-		Server string `yaml:"server"`
-	}
-	if err := p.proxies.Decode(&proxies); err != nil {
-		return nil, fmt.Errorf("read the subscription's proxy servers: %w", err)
-	}
 	var servers []string
-	for _, proxy := range proxies {
-		if proxy.Server == "" || slices.Contains(servers, proxy.Server) {
+	seen := make(map[string]struct{}, len(p.proxyServerList))
+	for _, server := range p.proxyServerList {
+		if server == "" {
 			continue
 		}
-		if _, err := netip.ParseAddr(proxy.Server); err == nil {
+		if _, dup := seen[server]; dup {
 			continue
 		}
-		servers = append(servers, proxy.Server)
+		if _, err := netip.ParseAddr(server); err == nil {
+			continue
+		}
+		seen[server] = struct{}{}
+		servers = append(servers, server)
 	}
 	return servers, nil
 }

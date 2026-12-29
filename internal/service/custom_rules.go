@@ -125,19 +125,13 @@ func (s *CustomRulesService) saveLocked(ctx context.Context, previous, normalize
 	return nil
 }
 
-// Upsert atomically validates incoming rules, updates matching (type, value)
-// rules in place, and inserts new rules at insertAt (or appends when nil).
-func (s *CustomRulesService) Upsert(ctx context.Context, incoming []model.CustomRule, insertAt *int) ([]model.CustomRule, int, int, error) {
+// SimulateCustomRulesUpsert validates incoming rules and computes the result
+// of merging them into existing without touching disk or reloading the core.
+func SimulateCustomRulesUpsert(existing []model.CustomRule, incoming []model.CustomRule, insertAt *int) ([]model.CustomRule, int, int, error) {
 	if len(incoming) == 0 {
 		return nil, 0, 0, errors.New("at least one rule is required")
 	}
 	normalizedIncoming, err := NormalizeCustomRules(incoming)
-	if err != nil {
-		return nil, 0, 0, err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	existing, err := s.listLocked()
 	if err != nil {
 		return nil, 0, 0, err
 	}
@@ -169,6 +163,22 @@ func (s *CustomRulesService) Upsert(ctx context.Context, incoming []model.Custom
 			pos := max(0, min(*insertAt, len(merged)))
 			merged = slices.Insert(merged, pos, toInsert...)
 		}
+	}
+	return merged, added, updated, nil
+}
+
+// Upsert atomically validates incoming rules, updates matching (type, value)
+// rules in place, and inserts new rules at insertAt (or appends when nil).
+func (s *CustomRulesService) Upsert(ctx context.Context, incoming []model.CustomRule, insertAt *int) ([]model.CustomRule, int, int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	existing, err := s.listLocked()
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	merged, added, updated, err := SimulateCustomRulesUpsert(existing, incoming, insertAt)
+	if err != nil {
+		return nil, 0, 0, err
 	}
 	if added == 0 && updated == 0 {
 		return merged, 0, 0, nil

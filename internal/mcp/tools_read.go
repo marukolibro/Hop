@@ -4,10 +4,12 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -79,9 +81,16 @@ func (s *Server) registerReadTools() {
 	mcp.AddTool(s.mcpServer, &mcp.Tool{
 		Name:        "diagnose_route",
 		Title:       "Diagnose Route",
-		Description: "Evaluate a domain, URL, or IP address offline against active rules and resolve the winning policy chain and exit node.",
+		Description: "Evaluate a domain, URL, or IP address against active rules (using a cached rule index) and resolve the winning policy chain, exit node, and any matching live connections.",
 		Annotations: readOnlyAnnotations("Diagnose Route"),
 	}, s.toolDiagnoseRoute)
+
+	mcp.AddTool(s.mcpServer, &mcp.Tool{
+		Name:        "preview_custom_rules",
+		Title:       "Preview Custom Rules",
+		Description: "Dry-run proposed custom rule additions or edits against test domains/URLs/IPs without modifying disk or reloading the core, returning before/after routing diffs and warnings.",
+		Annotations: readOnlyAnnotations("Preview Custom Rules"),
+	}, s.toolPreviewCustomRules)
 
 	mcp.AddTool(s.mcpServer, &mcp.Tool{
 		Name:        "list_active_rules",
@@ -211,60 +220,104 @@ func (s *Server) buildOverview(ctx context.Context) (overviewOutput, error) {
 		ProxyPort:    port,
 		ProxyAddress: net.JoinHostPort(s.deps.ProxyHost, strconv.Itoa(port)),
 	}
+	var (
+		wg      sync.WaitGroup
+		mu      sync.Mutex
+		viewErr error
+		subsErr error
+	)
 	if s.deps.Core != nil {
-		if info, err := s.deps.Core.Info(ctx); err == nil {
-			out.Core = overviewCore{Version: info.Version, Origin: string(info.Origin)}
-		}
+		wg.Go(func() {
+			if info, err := s.deps.Core.Info(ctx); err == nil {
+				mu.Lock()
+				out.Core = overviewCore{Version: info.Version, Origin: string(info.Origin)}
+				mu.Unlock()
+			}
+		})
 	}
 	if s.deps.Proxies != nil {
-		view, err := s.deps.Proxies.View(ctx, s.bumpEpoch())
-		if err != nil {
-			return overviewOutput{}, err
-		}
-		out.Mode = view.Mode
-		out.GroupCount = len(view.Groups)
-		for _, hop := range view.Route {
-			out.MainRoute = append(out.MainRoute, hop.Name)
-		}
+		epoch := s.currentEpoch()
+		wg.Go(func() {
+			view, err := s.deps.Proxies.View(ctx, epoch)
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				viewErr = err
+				return
+			}
+			out.Mode = view.Mode
+			out.GroupCount = len(view.Groups)
+			for _, hop := range view.Route {
+				out.MainRoute = append(out.MainRoute, hop.Name)
+			}
+		})
 	}
 	if s.deps.Subscriptions != nil {
-		subs, err := s.deps.Subscriptions.List(ctx)
-		if err != nil {
-			return overviewOutput{}, err
-		}
-		for _, item := range subs.Items {
-			if item.ID == subs.ActiveID {
-				dto := toSubscriptionDTO(item)
-				out.ActiveSubscription = &dto
-				break
+		wg.Go(func() {
+			subs, err := s.deps.Subscriptions.List(ctx)
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				subsErr = err
+				return
 			}
-		}
+			for _, item := range subs.Items {
+				if item.ID == subs.ActiveID {
+					dto := toSubscriptionDTO(item)
+					out.ActiveSubscription = &dto
+					break
+				}
+			}
+		})
 	}
 	if s.deps.SystemProxy != nil {
-		if sp, err := s.deps.SystemProxy.Status(ctx); err == nil {
-			out.SystemProxy = overviewSystemProxy{Owner: string(sp.Owner), Other: sp.Other}
-		}
+		wg.Go(func() {
+			if sp, err := s.deps.SystemProxy.Status(ctx); err == nil {
+				mu.Lock()
+				out.SystemProxy = overviewSystemProxy{Owner: string(sp.Owner), Other: sp.Other}
+				mu.Unlock()
+			}
+		})
 	}
 	if s.deps.Tun != nil {
-		if tun, err := s.deps.Tun.Status(ctx); err == nil {
-			out.Tun = overviewTun{
-				On:              tun.On,
-				HelperInstalled: tun.HelperInstalled,
-				HelperOutdated:  tun.HelperOutdated,
-				Taken:           tun.Taken,
-				TakenBy:         tun.TakenBy,
+		wg.Go(func() {
+			if tun, err := s.deps.Tun.Status(ctx); err == nil {
+				mu.Lock()
+				out.Tun = overviewTun{
+					On:              tun.On,
+					HelperInstalled: tun.HelperInstalled,
+					HelperOutdated:  tun.HelperOutdated,
+					Taken:           tun.Taken,
+					TakenBy:         tun.TakenBy,
+				}
+				mu.Unlock()
 			}
-		}
+		})
 	}
 	if s.deps.Rules != nil {
-		if rules, err := s.deps.Rules.List(); err == nil {
-			out.CustomRulesCount = len(rules)
-		}
+		wg.Go(func() {
+			if rules, err := s.deps.Rules.List(); err == nil {
+				mu.Lock()
+				out.CustomRulesCount = len(rules)
+				mu.Unlock()
+			}
+		})
 	}
 	if s.deps.Geodata != nil {
-		if geo, err := s.deps.Geodata.Status(); err == nil {
-			out.GeodataUpdatedAt = geo.UpdatedAt
-		}
+		wg.Go(func() {
+			if geo, err := s.deps.Geodata.Status(); err == nil {
+				mu.Lock()
+				out.GeodataUpdatedAt = geo.UpdatedAt
+				mu.Unlock()
+			}
+		})
+	}
+	wg.Wait()
+	if viewErr != nil {
+		return overviewOutput{}, viewErr
+	}
+	if subsErr != nil {
+		return overviewOutput{}, subsErr
 	}
 	if s.deps.Monitor != nil {
 		if mem, ok := s.deps.Monitor.LatestMemory(); ok {
@@ -307,7 +360,7 @@ type proxyGroupsOutput struct {
 }
 
 func (s *Server) buildProxyGroups(ctx context.Context) (proxyGroupsOutput, error) {
-	view, err := s.deps.Proxies.View(ctx, s.bumpEpoch())
+	view, err := s.deps.Proxies.View(ctx, s.currentEpoch())
 	if err != nil {
 		return proxyGroupsOutput{}, err
 	}
@@ -384,7 +437,7 @@ type listGroupNodesOutput struct {
 }
 
 func (s *Server) toolListGroupNodes(ctx context.Context, _ *mcp.CallToolRequest, in listGroupNodesInput) (*mcp.CallToolResult, listGroupNodesOutput, error) {
-	view, err := s.deps.Proxies.View(ctx, s.bumpEpoch())
+	view, err := s.deps.Proxies.View(ctx, s.currentEpoch())
 	if err != nil {
 		return nil, listGroupNodesOutput{}, err
 	}
@@ -500,6 +553,7 @@ func (s *Server) toolTestDelay(ctx context.Context, _ *mcp.CallToolRequest, in t
 		if err != nil {
 			return nil, testDelayOutput{}, err
 		}
+		s.notify(model.MCPChangeProxies, "test_delay", "", model.MCPChangeFields{})
 		reachable, failed := 0, 1
 		if delay > 0 {
 			reachable, failed = 1, 0
@@ -526,42 +580,31 @@ func (s *Server) toolTestDelay(ctx context.Context, _ *mcp.CallToolRequest, in t
 			return nil, testDelayOutput{}, err
 		}
 	}
-	view, err := s.deps.Proxies.View(ctx, s.bumpEpoch())
+	s.notify(model.MCPChangeProxies, "test_delay", "", model.MCPChangeFields{})
+	view, err := s.deps.Proxies.View(ctx, s.currentEpoch())
 	if err != nil {
 		return nil, testDelayOutput{}, err
 	}
 	var items []delaySummaryItem
 	reachable, failed := 0, 0
 	if target != "" {
-		for _, g := range view.Groups {
-			if g.Name != target {
-				continue
-			}
-			for _, r := range g.Regions {
-				for _, n := range r.Nodes {
-					if n.PlanNote || !n.Delay.Measured {
-						continue
-					}
-					if n.Delay.Millis > 0 {
-						reachable++
-						items = append(items, delaySummaryItem{Name: n.Name, DelayMs: n.Delay.Millis})
-					} else {
-						failed++
-					}
-				}
-			}
-		}
+		reachable, failed, items = summarizeGroupLeafDelays(view, target)
 	} else {
+		hasAuto := false
 		for _, g := range view.Groups {
 			if g.Kind != model.GroupKindAuto {
 				continue
 			}
+			hasAuto = true
 			if g.Exit.Delay.Measured && g.Exit.Delay.Millis > 0 {
 				reachable++
 			} else {
 				failed++
 			}
 			items = append(items, delaySummaryItem{Name: g.Name + " -> " + g.Exit.Name, DelayMs: g.Exit.Delay.Millis})
+		}
+		if !hasAuto && len(view.Groups) > 0 {
+			reachable, failed, items = summarizeGroupLeafDelays(view, view.Groups[0].Name)
 		}
 	}
 	slices.SortFunc(items, func(a, b delaySummaryItem) int {
@@ -578,6 +621,57 @@ func (s *Server) toolTestDelay(ctx context.Context, _ *mcp.CallToolRequest, in t
 		Failed:    failed,
 		Results:   items,
 	}, nil
+}
+
+// summarizeGroupLeafDelays walks a group's direct nodes and nested child groups
+// in view (deduplicated, cycle-safe) and summarizes measured leaf delays.
+func summarizeGroupLeafDelays(view model.ProxyView, start string) (reachable int, failed int, items []delaySummaryItem) {
+	byName := make(map[string]model.GroupView, len(view.Groups))
+	for _, g := range view.Groups {
+		byName[g.Name] = g
+	}
+	seenGroups := make(map[string]bool)
+	seenNodes := make(map[string]bool)
+	recordNode := func(n model.NodeView) {
+		if n.PlanNote || n.Name == "" || n.Name == model.CustomRuleDirect || n.Name == model.CustomRuleReject {
+			return
+		}
+		if seenNodes[n.Name] || !n.Delay.Measured {
+			return
+		}
+		seenNodes[n.Name] = true
+		if n.Delay.Millis > 0 {
+			reachable++
+			items = append(items, delaySummaryItem{Name: n.Name, DelayMs: n.Delay.Millis})
+		} else {
+			failed++
+		}
+	}
+	var walk func(name string)
+	walk = func(name string) {
+		if seenGroups[name] {
+			return
+		}
+		g, ok := byName[name]
+		if !ok {
+			return
+		}
+		seenGroups[name] = true
+		for _, r := range g.Regions {
+			for _, n := range r.Nodes {
+				recordNode(n)
+			}
+		}
+		for _, other := range g.Others {
+			if _, isGroup := byName[other.Name]; isGroup {
+				walk(other.Name)
+				continue
+			}
+			recordNode(other)
+		}
+	}
+	walk(start)
+	return reachable, failed, items
 }
 
 type unlockResultDTO struct {
@@ -632,29 +726,37 @@ type activeRuleDTO struct {
 	HitCount uint64 `json:"hitCount,omitzero"`
 }
 
+type liveRouteMatch struct {
+	Host    string   `json:"host"`
+	Process string   `json:"process,omitempty"`
+	Rule    string   `json:"rule"`
+	Chain   []string `json:"chain,omitempty"`
+}
+
 type diagnoseRouteOutput struct {
-	Query          string         `json:"query"`
-	Matched        bool           `json:"matched"`
-	Rule           *activeRuleDTO `json:"rule,omitempty"`
-	Chain          []string       `json:"chain,omitempty"`
-	Exit           string         `json:"exit,omitempty"`
-	SkippedDynamic int            `json:"skippedDynamic,omitzero"`
-	Note           string         `json:"note,omitempty"`
+	Query          string           `json:"query"`
+	Matched        bool             `json:"matched"`
+	Rule           *activeRuleDTO   `json:"rule,omitempty"`
+	Chain          []string         `json:"chain,omitempty"`
+	Exit           string           `json:"exit,omitempty"`
+	SkippedDynamic int              `json:"skippedDynamic,omitzero"`
+	Note           string           `json:"note,omitempty"`
+	LiveMatches    []liveRouteMatch `json:"liveMatches,omitempty"`
 }
 
 func (s *Server) toolDiagnoseRoute(ctx context.Context, _ *mcp.CallToolRequest, in diagnoseRouteInput) (*mcp.CallToolResult, diagnoseRouteOutput, error) {
 	if strings.TrimSpace(in.Query) == "" {
 		return nil, diagnoseRouteOutput{}, errors.New("query is required")
 	}
-	rules, err := s.deps.RuleInspect.ListRules(ctx)
+	_, idx, err := s.cachedRulesAndIndex(ctx)
 	if err != nil {
 		return nil, diagnoseRouteOutput{}, err
 	}
-	view, err := s.deps.Proxies.View(ctx, s.bumpEpoch())
+	view, err := s.deps.Proxies.View(ctx, s.currentEpoch())
 	if err != nil {
 		return nil, diagnoseRouteOutput{}, err
 	}
-	diag := service.DiagnoseRule(in.Query, rules, view.Groups)
+	diag := idx.Diagnose(in.Query, view.Groups)
 	out := diagnoseRouteOutput{
 		Query:          diag.Query,
 		Matched:        diag.Matched,
@@ -669,7 +771,187 @@ func (s *Server) toolDiagnoseRoute(ctx context.Context, _ *mcp.CallToolRequest, 
 	if diag.SkippedDynamic > 0 {
 		out.Note = "One or more GeoSite/GeoIP/RuleSet/logical rules sit ahead of this match and cannot be evaluated offline."
 	}
+	if s.deps.Monitor != nil {
+		out.LiveMatches = s.findLiveRouteMatches(ctx, diag.Query)
+	}
 	return nil, out, nil
+}
+
+func (s *Server) findLiveRouteMatches(ctx context.Context, query string) []liveRouteMatch {
+	needle := strings.ToLower(strings.TrimSpace(query))
+	if needle == "" {
+		return nil
+	}
+	conns, err := s.deps.Monitor.Connections(ctx)
+	if err != nil {
+		return nil
+	}
+	var matches []liveRouteMatch
+	seen := make(map[string]struct{})
+	for _, c := range conns.Active {
+		host := strings.ToLower(c.Host)
+		if host != needle && !strings.Contains(host, needle) && !strings.Contains(needle, host) {
+			continue
+		}
+		key := c.Host + "\x00" + c.Rule + "\x00" + strings.Join(c.Chain, ">")
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		matches = append(matches, liveRouteMatch{
+			Host:    c.Host,
+			Process: c.Process,
+			Rule:    c.Rule,
+			Chain:   c.Chain,
+		})
+		if len(matches) >= 3 {
+			break
+		}
+	}
+	return matches
+}
+
+type previewCustomRulesInput struct {
+	Rules    []customRuleInput `json:"rules" jsonschema:"Proposed custom rules to simulate without saving"`
+	InsertAt *int              `json:"insertAt,omitempty" jsonschema:"Optional 0-based insertion index for new rules"`
+	Queries  []string          `json:"queries" jsonschema:"Test domains, URLs, or IPs to compare before and after (1-20)"`
+}
+
+type previewRuleOutcome struct {
+	Matched bool     `json:"matched"`
+	Rule    string   `json:"rule,omitempty"`
+	Exit    string   `json:"exit,omitempty"`
+	Chain   []string `json:"chain,omitempty"`
+}
+
+type previewQueryDiff struct {
+	Query   string             `json:"query"`
+	Before  previewRuleOutcome `json:"before"`
+	After   previewRuleOutcome `json:"after"`
+	Changed bool               `json:"changed"`
+}
+
+type previewCustomRulesOutput struct {
+	Added    int                `json:"added"`
+	Updated  int                `json:"updated"`
+	Queries  []previewQueryDiff `json:"queries"`
+	Warnings []string           `json:"warnings,omitempty"`
+}
+
+func (s *Server) toolPreviewCustomRules(ctx context.Context, _ *mcp.CallToolRequest, in previewCustomRulesInput) (*mcp.CallToolResult, previewCustomRulesOutput, error) {
+	if len(in.Rules) == 0 {
+		return nil, previewCustomRulesOutput{}, errors.New("at least one rule is required")
+	}
+	if len(in.Queries) == 0 {
+		return nil, previewCustomRulesOutput{}, errors.New("at least one query is required")
+	}
+	if len(in.Queries) > 20 {
+		return nil, previewCustomRulesOutput{}, errors.New("at most 20 queries are supported per preview")
+	}
+	incoming := make([]model.CustomRule, 0, len(in.Rules))
+	for _, r := range in.Rules {
+		incoming = append(incoming, model.CustomRule{
+			Type:     r.Type,
+			Value:    r.Value,
+			Target:   r.Target,
+			Disabled: r.Disabled,
+		})
+	}
+	existing, err := s.deps.Rules.List()
+	if err != nil {
+		return nil, previewCustomRulesOutput{}, err
+	}
+	simulated, added, updated, err := service.SimulateCustomRulesUpsert(existing, incoming, in.InsertAt)
+	if err != nil {
+		return nil, previewCustomRulesOutput{}, err
+	}
+	activeRules, beforeIdx, err := s.cachedRulesAndIndex(ctx)
+	if err != nil {
+		return nil, previewCustomRulesOutput{}, err
+	}
+	view, err := s.deps.Proxies.View(ctx, s.currentEpoch())
+	if err != nil {
+		return nil, previewCustomRulesOutput{}, err
+	}
+	mainGroup := ""
+	for _, g := range view.Groups {
+		if g.Kind == model.GroupKindMain {
+			mainGroup = g.Name
+			break
+		}
+	}
+	if mainGroup == "" && len(view.Groups) > 0 {
+		mainGroup = view.Groups[0].Name
+	}
+	// Insert enabled simulated rules right after leading private GeoSite/GeoIP
+	// rules to mirror Hop's runtime rule ordering.
+	prefix := 0
+	for prefix < len(activeRules) && prefix < 2 {
+		t := strings.ToUpper(strings.ReplaceAll(activeRules[prefix].Type, "-", ""))
+		p := strings.ToLower(activeRules[prefix].Payload)
+		if (t == "GEOSITE" || t == "GEOIP") && p == "private" {
+			prefix++
+			continue
+		}
+		break
+	}
+	afterRules := make([]model.ActiveRule, 0, len(activeRules)+len(simulated))
+	afterRules = append(afterRules, activeRules[:prefix]...)
+	for _, r := range simulated {
+		if r.Disabled {
+			continue
+		}
+		target := r.Target
+		if strings.EqualFold(target, model.CustomRuleProxy) && mainGroup != "" {
+			target = mainGroup
+		}
+		afterRules = append(afterRules, model.ActiveRule{
+			Index:   len(afterRules),
+			Type:    r.Type,
+			Payload: r.Value,
+			Proxy:   target,
+		})
+	}
+	afterRules = append(afterRules, activeRules[prefix:]...)
+	afterIdx := service.NewRuleIndex(afterRules)
+
+	diffs := make([]previewQueryDiff, 0, len(in.Queries))
+	for _, rawQ := range in.Queries {
+		q := strings.TrimSpace(rawQ)
+		if q == "" {
+			continue
+		}
+		bo := toPreviewOutcome(beforeIdx.Diagnose(q, view.Groups))
+		ao := toPreviewOutcome(afterIdx.Diagnose(q, view.Groups))
+		diffs = append(diffs, previewQueryDiff{
+			Query:   q,
+			Before:  bo,
+			After:   ao,
+			Changed: bo.Matched != ao.Matched || bo.Exit != ao.Exit || bo.Rule != ao.Rule,
+		})
+	}
+	return nil, previewCustomRulesOutput{
+		Added:    added,
+		Updated:  updated,
+		Queries:  diffs,
+		Warnings: customRuleTargetWarningsFromView(view, incoming),
+	}, nil
+}
+
+func toPreviewOutcome(diag model.RuleDiagnostic) previewRuleOutcome {
+	out := previewRuleOutcome{
+		Matched: diag.Matched,
+		Exit:    diag.Exit,
+		Chain:   diag.Chain,
+	}
+	if diag.Matched {
+		if diag.Rule.Payload != "" {
+			out.Rule = fmt.Sprintf("%s,%s,%s", diag.Rule.Type, diag.Rule.Payload, diag.Rule.Proxy)
+		} else {
+			out.Rule = fmt.Sprintf("%s,%s", diag.Rule.Type, diag.Rule.Proxy)
+		}
+	}
+	return out
 }
 
 type listActiveRulesInput struct {

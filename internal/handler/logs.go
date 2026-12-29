@@ -41,7 +41,7 @@ func (d *Dashboard) logsView(c *ui.Context, t *ui.Theme, contentW float32) {
 			slidingSwitch(c, locales.LogsLevel(), &d.logs.level, labels, pageSwitchStyle(t, 50), func(int) {})
 			ui.TextInput(c.Key("logSearch"), &d.logs.filter).
 				Placeholder(locales.LogsFilter()).Width(min(220, max(140, contentW*0.26)))
-			visible = filterLogs(d.logs.entries, filters[d.logs.level].levels, d.logs.filter)
+			visible = d.visibleLogs(filters[d.logs.level].levels)
 			captionText(c, t, locales.LogsLines(len(visible))).FontFeatures("tnum").NoWrap()
 			ui.Box(c).Grow(1)
 			button(c, buttonSpec{label: locales.LogsOpenFolder(), style: mainSoftButton(t)}, d.openLogFolder)
@@ -125,6 +125,21 @@ func levelColor(t *ui.Theme, level string) ui.Color {
 	}
 }
 
+func (d *Dashboard) visibleLogs(levels []string) []model.LogEntry {
+	st := &d.logs
+	if st.filterValid && st.filterGen == st.entriesGen && st.filterLen == len(st.entries) && st.filterLevel == st.level && st.filterQuery == st.filter {
+		return st.filterVisible
+	}
+	out := filterLogs(st.entries, levels, st.filter)
+	st.filterValid = true
+	st.filterGen = st.entriesGen
+	st.filterLen = len(st.entries)
+	st.filterLevel = st.level
+	st.filterQuery = st.filter
+	st.filterVisible = out
+	return out
+}
+
 // filterLogs keeps the entries matching both levels and the optional search
 // query (case-insensitive). The input is not modified.
 func filterLogs(entries []model.LogEntry, levels []string, query string) []model.LogEntry {
@@ -134,7 +149,7 @@ func filterLogs(entries []model.LogEntry, levels []string, query string) []model
 		if !slices.Contains(levels, e.Level) {
 			continue
 		}
-		if needle != "" && !strings.Contains(strings.ToLower(e.Message), needle) {
+		if needle != "" && !containsFold(e.Message, needle) {
 			continue
 		}
 		out = append(out, e)

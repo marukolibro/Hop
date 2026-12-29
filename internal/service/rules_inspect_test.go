@@ -51,3 +51,53 @@ func TestDiagnoseRule(t *testing.T) {
 		}
 	})
 }
+
+func TestRuleIndexMatchesDiagnoseRule(t *testing.T) {
+	rules := []model.ActiveRule{
+		{Index: 0, Type: "DOMAIN", Payload: "disabled.example.com", Proxy: "REJECT", Disabled: true},
+		{Index: 1, Type: "GeoSite", Payload: "ads", Proxy: "REJECT"},
+		{Index: 2, Type: "DOMAIN-SUFFIX", Payload: "openai.com", Proxy: "AI"},
+		{Index: 3, Type: "Domain", Payload: "api.openai.com", Proxy: "DIRECT"},
+		{Index: 4, Type: "DomainKeyword", Payload: "stream", Proxy: "流媒体"},
+		{Index: 5, Type: "DOMAIN-REGEX", Payload: `^VIP-[0-9]+\.test$`, Proxy: "节点选择"},
+		{Index: 6, Type: "IP-CIDR", Payload: "10.0.0.0/8", Proxy: "DIRECT"},
+		{Index: 7, Type: "RuleSet", Payload: "custom", Proxy: "AI"},
+		{Index: 8, Type: "DOMAIN-SUFFIX", Payload: "example.org", Proxy: "节点选择"},
+		{Index: 9, Type: "Match", Payload: "", Proxy: "节点选择"},
+	}
+	groups := []model.GroupView{
+		{Name: "AI", Selected: "🇺🇸 US 01"},
+		{Name: "流媒体", Selected: "🇸🇬 SG 01"},
+		{Name: "节点选择", Selected: "🇭🇰 HK 01"},
+	}
+	idx := NewRuleIndex(rules)
+	queries := []string{
+		"",
+		"disabled.example.com",
+		"https://api.openai.com:443/v1",
+		"chat.openai.com",
+		"mystream.local",
+		"VIP-42.test",
+		"vip-42.test",
+		"10.12.34.56:8080",
+		"sub.example.org",
+		"unmatched.invalid",
+	}
+	for _, q := range queries {
+		want := DiagnoseRule(q, rules, groups)
+		got := idx.Diagnose(q, groups)
+		if got.Matched != want.Matched || got.Query != want.Query || got.Rule.Index != want.Rule.Index ||
+			got.Exit != want.Exit || got.SkippedDynamic != want.SkippedDynamic || !slices.Equal(got.Chain, want.Chain) {
+			t.Errorf("query %q: RuleIndex=%+v, DiagnoseRule=%+v", q, got, want)
+		}
+	}
+
+	// Verify no-match case preserves SkippedDynamic count.
+	noMatchRules := rules[:len(rules)-1]
+	noMatchIdx := NewRuleIndex(noMatchRules)
+	want := DiagnoseRule("unmatched.invalid", noMatchRules, groups)
+	got := noMatchIdx.Diagnose("unmatched.invalid", groups)
+	if got.Matched || want.Matched || got.SkippedDynamic != want.SkippedDynamic {
+		t.Errorf("no-match: RuleIndex=%+v, DiagnoseRule=%+v", got, want)
+	}
+}

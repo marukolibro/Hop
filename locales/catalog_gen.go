@@ -5896,34 +5896,116 @@ func (msgs Messages) McpConnect() string {
 	return Catalog.Format(msgs.locale, "mcpConnect", nil)
 }
 
-// McpConnectNote says "Copies credentials confidentially for Claude Code or JSON-based MCP clients."
+// McpConnectNote says "Paste the AI prompt into any agent so it configures Hop itself, or install directly into a detected app."
 // in the language the app shows.
 func McpConnectNote() string { return In(i18n.Locale()).McpConnectNote() }
 
-// McpConnectNote says "Copies credentials confidentially for Claude Code or JSON-based MCP clients."
+// McpConnectNote says "Paste the AI prompt into any agent so it configures Hop itself, or install directly into a detected app."
 // in the language of msgs.
 func (msgs Messages) McpConnectNote() string {
 	return Catalog.Format(msgs.locale, "mcpConnectNote", nil)
 }
 
-// McpCopyJson says "Copy JSON"
+// McpCopyPrompt says "Copy AI prompt"
 // in the language the app shows.
-func McpCopyJson() string { return In(i18n.Locale()).McpCopyJson() }
+func McpCopyPrompt() string { return In(i18n.Locale()).McpCopyPrompt() }
 
-// McpCopyJson says "Copy JSON"
+// McpCopyPrompt says "Copy AI prompt"
 // in the language of msgs.
-func (msgs Messages) McpCopyJson() string {
-	return Catalog.Format(msgs.locale, "mcpCopyJson", nil)
+func (msgs Messages) McpCopyPrompt() string {
+	return Catalog.Format(msgs.locale, "mcpCopyPrompt", nil)
 }
 
-// McpCopyClaude says "Copy Claude Code"
+// McpInstallToApp says "Install to app"
 // in the language the app shows.
-func McpCopyClaude() string { return In(i18n.Locale()).McpCopyClaude() }
+func McpInstallToApp() string { return In(i18n.Locale()).McpInstallToApp() }
 
-// McpCopyClaude says "Copy Claude Code"
+// McpInstallToApp says "Install to app"
 // in the language of msgs.
-func (msgs Messages) McpCopyClaude() string {
-	return Catalog.Format(msgs.locale, "mcpCopyClaude", nil)
+func (msgs Messages) McpInstallToApp() string {
+	return Catalog.Format(msgs.locale, "mcpInstallToApp", nil)
+}
+
+// McpInstallToAppOutdated says "Install to app ({count})"
+// in the language the app shows.
+func McpInstallToAppOutdated(count int) string {
+	return In(i18n.Locale()).McpInstallToAppOutdated(count)
+}
+
+// McpInstallToAppOutdated says "Install to app ({count})"
+// in the language of msgs.
+func (msgs Messages) McpInstallToAppOutdated(count int) string {
+	return Catalog.Format(msgs.locale, "mcpInstallToAppOutdated", map[string]any{"count": count})
+}
+
+// McpSyncOutdated says "{count, plural, one {Sync # outdated app} other {Sync # outdated apps}}"
+// in the language the app shows.
+func McpSyncOutdated(count int) string { return In(i18n.Locale()).McpSyncOutdated(count) }
+
+// McpSyncOutdated says "{count, plural, one {Sync # outdated app} other {Sync # outdated apps}}"
+// in the language of msgs.
+func (msgs Messages) McpSyncOutdated(count int) string {
+	return Catalog.Format(msgs.locale, "mcpSyncOutdated", map[string]any{"count": count})
+}
+
+// McpCopyConfig says "Copy config"
+// in the language the app shows.
+func McpCopyConfig() string { return In(i18n.Locale()).McpCopyConfig() }
+
+// McpCopyConfig says "Copy config"
+// in the language of msgs.
+func (msgs Messages) McpCopyConfig() string {
+	return Catalog.Format(msgs.locale, "mcpCopyConfig", nil)
+}
+
+// McpCopyFormatClaude says "Claude Code command"
+// in the language the app shows.
+func McpCopyFormatClaude() string { return In(i18n.Locale()).McpCopyFormatClaude() }
+
+// McpCopyFormatClaude says "Claude Code command"
+// in the language of msgs.
+func (msgs Messages) McpCopyFormatClaude() string {
+	return Catalog.Format(msgs.locale, "mcpCopyFormatClaude", nil)
+}
+
+// McpCopyFormatJson says "Generic JSON (mcpServers)"
+// in the language the app shows.
+func McpCopyFormatJson() string { return In(i18n.Locale()).McpCopyFormatJson() }
+
+// McpCopyFormatJson says "Generic JSON (mcpServers)"
+// in the language of msgs.
+func (msgs Messages) McpCopyFormatJson() string {
+	return Catalog.Format(msgs.locale, "mcpCopyFormatJson", nil)
+}
+
+// McpCopyFormatVscode says "VS Code JSON (servers)"
+// in the language the app shows.
+func McpCopyFormatVscode() string { return In(i18n.Locale()).McpCopyFormatVscode() }
+
+// McpCopyFormatVscode says "VS Code JSON (servers)"
+// in the language of msgs.
+func (msgs Messages) McpCopyFormatVscode() string {
+	return Catalog.Format(msgs.locale, "mcpCopyFormatVscode", nil)
+}
+
+// McpCopyFormatCodex says "Codex TOML"
+// in the language the app shows.
+func McpCopyFormatCodex() string { return In(i18n.Locale()).McpCopyFormatCodex() }
+
+// McpCopyFormatCodex says "Codex TOML"
+// in the language of msgs.
+func (msgs Messages) McpCopyFormatCodex() string {
+	return Catalog.Format(msgs.locale, "mcpCopyFormatCodex", nil)
+}
+
+// McpPromptCopied says "Copied AI setup prompt"
+// in the language the app shows.
+func McpPromptCopied() string { return In(i18n.Locale()).McpPromptCopied() }
+
+// McpPromptCopied says "Copied AI setup prompt"
+// in the language of msgs.
+func (msgs Messages) McpPromptCopied() string {
+	return Catalog.Format(msgs.locale, "mcpPromptCopied", nil)
 }
 
 // McpEndpointCopied says "Copied endpoint"
@@ -5966,6 +6048,136 @@ func (msgs Messages) McpClaudeCopied() string {
 	return Catalog.Format(msgs.locale, "mcpClaudeCopied", nil)
 }
 
+// McpVscodeCopied says "Copied VS Code MCP config"
+// in the language the app shows.
+func McpVscodeCopied() string { return In(i18n.Locale()).McpVscodeCopied() }
+
+// McpVscodeCopied says "Copied VS Code MCP config"
+// in the language of msgs.
+func (msgs Messages) McpVscodeCopied() string {
+	return Catalog.Format(msgs.locale, "mcpVscodeCopied", nil)
+}
+
+// McpCodexCopied says "Copied Codex TOML config"
+// in the language the app shows.
+func McpCodexCopied() string { return In(i18n.Locale()).McpCodexCopied() }
+
+// McpCodexCopied says "Copied Codex TOML config"
+// in the language of msgs.
+func (msgs Messages) McpCodexCopied() string {
+	return Catalog.Format(msgs.locale, "mcpCodexCopied", nil)
+}
+
+// McpClientConnected says "connected"
+// in the language the app shows.
+func McpClientConnected() string { return In(i18n.Locale()).McpClientConnected() }
+
+// McpClientConnected says "connected"
+// in the language of msgs.
+func (msgs Messages) McpClientConnected() string {
+	return Catalog.Format(msgs.locale, "mcpClientConnected", nil)
+}
+
+// McpClientOutdated says "needs sync"
+// in the language the app shows.
+func McpClientOutdated() string { return In(i18n.Locale()).McpClientOutdated() }
+
+// McpClientOutdated says "needs sync"
+// in the language of msgs.
+func (msgs Messages) McpClientOutdated() string {
+	return Catalog.Format(msgs.locale, "mcpClientOutdated", nil)
+}
+
+// McpClientAvailable says "detected"
+// in the language the app shows.
+func McpClientAvailable() string { return In(i18n.Locale()).McpClientAvailable() }
+
+// McpClientAvailable says "detected"
+// in the language of msgs.
+func (msgs Messages) McpClientAvailable() string {
+	return Catalog.Format(msgs.locale, "mcpClientAvailable", nil)
+}
+
+// McpClientNotDetected says "not detected"
+// in the language the app shows.
+func McpClientNotDetected() string { return In(i18n.Locale()).McpClientNotDetected() }
+
+// McpClientNotDetected says "not detected"
+// in the language of msgs.
+func (msgs Messages) McpClientNotDetected() string {
+	return Catalog.Format(msgs.locale, "mcpClientNotDetected", nil)
+}
+
+// McpClientInstalled says "Configured {name}"
+// in the language the app shows.
+func McpClientInstalled(name string) string { return In(i18n.Locale()).McpClientInstalled(name) }
+
+// McpClientInstalled says "Configured {name}"
+// in the language of msgs.
+func (msgs Messages) McpClientInstalled(name string) string {
+	return Catalog.Format(msgs.locale, "mcpClientInstalled", map[string]any{"name": name})
+}
+
+// McpClientsSynced says "{count, plural, one {Synced # app} other {Synced # apps}}"
+// in the language the app shows.
+func McpClientsSynced(count int) string { return In(i18n.Locale()).McpClientsSynced(count) }
+
+// McpClientsSynced says "{count, plural, one {Synced # app} other {Synced # apps}}"
+// in the language of msgs.
+func (msgs Messages) McpClientsSynced(count int) string {
+	return Catalog.Format(msgs.locale, "mcpClientsSynced", map[string]any{"count": count})
+}
+
+// McpAuditTitle says "Recent agent changes"
+// in the language the app shows.
+func McpAuditTitle() string { return In(i18n.Locale()).McpAuditTitle() }
+
+// McpAuditTitle says "Recent agent changes"
+// in the language of msgs.
+func (msgs Messages) McpAuditTitle() string {
+	return Catalog.Format(msgs.locale, "mcpAuditTitle", nil)
+}
+
+// McpAuditCallCount says "{count, plural, one {# call} other {# calls}}"
+// in the language the app shows.
+func McpAuditCallCount(count int) string { return In(i18n.Locale()).McpAuditCallCount(count) }
+
+// McpAuditCallCount says "{count, plural, one {# call} other {# calls}}"
+// in the language of msgs.
+func (msgs Messages) McpAuditCallCount(count int) string {
+	return Catalog.Format(msgs.locale, "mcpAuditCallCount", map[string]any{"count": count})
+}
+
+// McpUndo says "Undo"
+// in the language the app shows.
+func McpUndo() string { return In(i18n.Locale()).McpUndo() }
+
+// McpUndo says "Undo"
+// in the language of msgs.
+func (msgs Messages) McpUndo() string {
+	return Catalog.Format(msgs.locale, "mcpUndo", nil)
+}
+
+// McpUndone says "Undone"
+// in the language the app shows.
+func McpUndone() string { return In(i18n.Locale()).McpUndone() }
+
+// McpUndone says "Undone"
+// in the language of msgs.
+func (msgs Messages) McpUndone() string {
+	return Catalog.Format(msgs.locale, "mcpUndone", nil)
+}
+
+// McpUndoDone says "Reverted agent change"
+// in the language the app shows.
+func McpUndoDone() string { return In(i18n.Locale()).McpUndoDone() }
+
+// McpUndoDone says "Reverted agent change"
+// in the language of msgs.
+func (msgs Messages) McpUndoDone() string {
+	return Catalog.Format(msgs.locale, "mcpUndoDone", nil)
+}
+
 // McpBoundaryNote says "System proxy, TUN, LAN sharing, subscription links, and public exit IP are never exposed."
 // in the language the app shows.
 func McpBoundaryNote() string { return In(i18n.Locale()).McpBoundaryNote() }
@@ -5996,6 +6208,18 @@ func McpChangeSelectProxy(group string, proxy string) string {
 // in the language of msgs.
 func (msgs Messages) McpChangeSelectProxy(group string, proxy string) string {
 	return Catalog.Format(msgs.locale, "mcpChangeSelectProxy", map[string]any{"group": group, "proxy": proxy})
+}
+
+// McpChangePickFastestNode says "picked fastest node for {group}: {proxy}"
+// in the language the app shows.
+func McpChangePickFastestNode(group string, proxy string) string {
+	return In(i18n.Locale()).McpChangePickFastestNode(group, proxy)
+}
+
+// McpChangePickFastestNode says "picked fastest node for {group}: {proxy}"
+// in the language of msgs.
+func (msgs Messages) McpChangePickFastestNode(group string, proxy string) string {
+	return Catalog.Format(msgs.locale, "mcpChangePickFastestNode", map[string]any{"group": group, "proxy": proxy})
 }
 
 // McpChangeResetProxyGroup says "reset {group} to automatic"
@@ -6182,6 +6406,16 @@ func McpChangeUpdateSettings() string { return In(i18n.Locale()).McpChangeUpdate
 // in the language of msgs.
 func (msgs Messages) McpChangeUpdateSettings() string {
 	return Catalog.Format(msgs.locale, "mcpChangeUpdateSettings", nil)
+}
+
+// McpChangeUndo says "reverted previous change"
+// in the language the app shows.
+func McpChangeUndo() string { return In(i18n.Locale()).McpChangeUndo() }
+
+// McpChangeUndo says "reverted previous change"
+// in the language of msgs.
+func (msgs Messages) McpChangeUndo() string {
+	return Catalog.Format(msgs.locale, "mcpChangeUndo", nil)
 }
 
 // McpProviderProxy says "proxy provider"

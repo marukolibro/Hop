@@ -395,23 +395,47 @@ func providerGroups(p subscriptionProfile, custom []model.CustomRule) (string, [
 	if !needsGroup {
 		return "", nil, nil
 	}
-	var groups []struct {
-		Name string `yaml:"name"`
-	}
 	node := p.doc["proxy-groups"]
-	if err := node.Decode(&groups); err != nil {
-		return "", nil, fmt.Errorf("read the subscription's proxy groups for custom rules: %w", err)
+	if node.Kind == yaml.AliasNode && node.Alias != nil {
+		node = *node.Alias
 	}
-	if len(groups) == 0 || groups[0].Name == "" {
+	if node.IsZero() {
 		return "", nil, errors.New("a custom rule targets proxy, but the subscription declares no proxy group to send it through")
 	}
-	names := make([]string, 0, len(groups))
-	for _, g := range groups {
-		if g.Name != "" {
-			names = append(names, g.Name)
+	if node.Kind != yaml.SequenceNode {
+		return "", nil, errors.New("read the subscription's proxy groups for custom rules: proxy-groups is not a list")
+	}
+	names := make([]string, 0, len(node.Content))
+	firstName := ""
+	for i, item := range node.Content {
+		if item.Kind == yaml.AliasNode && item.Alias != nil {
+			item = item.Alias
+		}
+		if item.Kind != yaml.MappingNode {
+			return "", nil, errors.New("read the subscription's proxy groups for custom rules: group entry is not a mapping")
+		}
+		name := ""
+		for j := 0; j+1 < len(item.Content); j += 2 {
+			if item.Content[j].Value == "name" {
+				val := item.Content[j+1]
+				if val.Kind == yaml.AliasNode && val.Alias != nil {
+					val = val.Alias
+				}
+				name = val.Value
+				break
+			}
+		}
+		if i == 0 {
+			firstName = name
+		}
+		if name != "" {
+			names = append(names, name)
 		}
 	}
-	return groups[0].Name, names, nil
+	if len(node.Content) == 0 || firstName == "" {
+		return "", nil, errors.New("a custom rule targets proxy, but the subscription declares no proxy group to send it through")
+	}
+	return firstName, names, nil
 }
 
 // prependRuleLines puts lines ahead of a profile's own rules. A profile

@@ -63,9 +63,9 @@ type MenuBar struct {
 	shown    trayShownKey
 	shownSet bool
 	tooltip  string
-	// arcsMask is the tray mark's two arcs precomputed as an alpha mask once;
-	// each state and hop frame colors over it in microseconds.
-	arcsMask *image.Alpha
+	// iconCache caches resting marks and PNGs and reuses the speed-compositing
+	// canvas and PNG buffer.
+	iconCache *trayIconCache
 	// speed is the rate column beside the mark, nil while the speed is off;
 	// speedPainter draws it.
 	speed        *image.RGBA
@@ -80,10 +80,10 @@ type MenuBar struct {
 // closed. Call it before d.Start, so the menu bar hears the traffic, and
 // start d with the menu bar's Updater, so the panel follows every change.
 func NewMenuBar(win *mygo.Window, d *Dashboard) (*MenuBar, error) {
-	arcsMask := trayArcsMask()
+	iconCache := newTrayIconCache(trayArcsMask())
 	initialState := d.trayState()
 	initialVis := trayVisualFor(initialState, false)
-	icon, err := encodeTrayIcon(trayMarkImage(arcsMask, initialState, false, 0))
+	icon, err := iconCache.restingPNG(initialState, false)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +99,7 @@ func NewMenuBar(win *mygo.Window, d *Dashboard) (*MenuBar, error) {
 		tray:         tray,
 		win:          win,
 		d:            d,
-		arcsMask:     arcsMask,
+		iconCache:    iconCache,
 		speedPainter: newTraySpeedPainter(),
 	}
 	m.winVisible.Store(d.winVisible.Load())
@@ -124,6 +124,7 @@ func NewMenuBar(win *mygo.Window, d *Dashboard) (*MenuBar, error) {
 		})
 	})
 	d.OnTraffic(m.showSpeed)
+	d.OnTrayWake(mygo.RunOnMain)
 	d.OnHop(m.hop)
 	d.OnTrayChange(m.syncTray)
 	d.SetToggleWindow(m.toggleWindow)
@@ -381,7 +382,7 @@ func (m *MenuBar) drawRest() {
 		if m.shownSet && m.shown == key {
 			return
 		}
-		icon, err := encodeTrayIcon(trayMarkImage(m.arcsMask, state, dark, 0))
+		icon, err := m.iconCache.restingPNG(state, dark)
 		if err != nil {
 			slog.Warn("draw menu bar icon", "error", err)
 			return
@@ -397,7 +398,7 @@ func (m *MenuBar) drawRest() {
 		return
 	}
 	speed := m.speedPainter.draw(up, down, vis.speedInk)
-	icon, err := traySpeedIcon(trayMarkImage(m.arcsMask, state, dark, 0), speed)
+	icon, err := m.iconCache.composeSpeedPNG(m.iconCache.restingMark(state, dark), speed)
 	if err != nil {
 		slog.Warn("draw menu bar speed", "error", err)
 		return
@@ -465,11 +466,11 @@ func (m *MenuBar) hopFrame(step int) {
 // hopIcon is the icon with the ball raised by lift mark units, and the speed
 // beside it when the item shows one.
 func (m *MenuBar) hopIcon(state trayState, dark bool, lift float64) ([]byte, error) {
-	mark := trayMarkImage(m.arcsMask, state, dark, lift)
+	mark := trayMarkImage(m.iconCache.arcsMask, state, dark, lift)
 	if m.speed == nil {
 		return encodeTrayIcon(mark)
 	}
-	return traySpeedIcon(mark, m.speed)
+	return m.iconCache.composeSpeedPNG(mark, m.speed)
 }
 
 // setIcon shows icon in the menu bar and records its rendered key.

@@ -140,6 +140,14 @@ func (a fakeRulesAdapter) List() ([]model.CustomRule, error) {
 	copy(out, a.d.rules)
 	return out, nil
 }
+func (a fakeRulesAdapter) Save(_ context.Context, rules []model.CustomRule) error {
+	a.d.mu.Lock()
+	defer a.d.mu.Unlock()
+	out := make([]model.CustomRule, len(rules))
+	copy(out, rules)
+	a.d.rules = out
+	return nil
+}
 func (a fakeRulesAdapter) Upsert(_ context.Context, incoming []model.CustomRule, _ *int) ([]model.CustomRule, int, int, error) {
 	a.d.mu.Lock()
 	defer a.d.mu.Unlock()
@@ -391,7 +399,7 @@ func TestMCPServerSecurityModesAndTools(t *testing.T) {
 		return client.Connect(t.Context(), transport, nil)
 	}
 
-	// 4. Read-only mode exposes exactly 14 tools and no write tools.
+	// 4. Read-only mode exposes exactly 15 tools and no write tools.
 	session, err := connectClient("secret-token-1")
 	if err != nil {
 		t.Fatalf("Connect() readonly failed: %v", err)
@@ -401,8 +409,8 @@ func TestMCPServerSecurityModesAndTools(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools() error: %v", err)
 	}
-	if len(toolsRes.Tools) != 14 {
-		t.Fatalf("readonly tool count = %d, want 14", len(toolsRes.Tools))
+	if len(toolsRes.Tools) != 15 {
+		t.Fatalf("readonly tool count = %d, want 15", len(toolsRes.Tools))
 	}
 	for _, tool := range toolsRes.Tools {
 		switch tool.Name {
@@ -434,14 +442,14 @@ func TestMCPServerSecurityModesAndTools(t *testing.T) {
 		t.Fatalf("GetPrompt failed: %+v err=%v", promptRes, err)
 	}
 
-	// 7. Switching to configure mode exposes all 31 tools (14 read + 17 write).
+	// 7. Switching to configure mode exposes all 33 tools (15 read + 18 write).
 	srv.SetMode(model.MCPModeConfigure)
 	toolsRes, err = session.ListTools(t.Context(), nil)
 	if err != nil {
 		t.Fatalf("ListTools() configure error: %v", err)
 	}
-	if len(toolsRes.Tools) != 31 {
-		t.Fatalf("configure tool count = %d, want 31", len(toolsRes.Tools))
+	if len(toolsRes.Tools) != 33 {
+		t.Fatalf("configure tool count = %d, want 33", len(toolsRes.Tools))
 	}
 	for _, tool := range toolsRes.Tools {
 		switch tool.Name {
@@ -530,5 +538,175 @@ func TestMCPInitializeUsesDevVersionWhenAppVersionIsBlank(t *testing.T) {
 	}
 	if result.ServerInfo == nil || result.ServerInfo.Version != "dev" {
 		t.Fatalf("serverInfo = %+v, want version dev", result.ServerInfo)
+	}
+}
+
+type nestedProxyDeps struct {
+	view model.ProxyView
+}
+
+func (n nestedProxyDeps) View(context.Context, int) (model.ProxyView, error) { return n.view, nil }
+func (nestedProxyDeps) Select(context.Context, string, string) error         { return nil }
+func (nestedProxyDeps) Reset(context.Context, string) error                  { return nil }
+func (nestedProxyDeps) FlushDNSCache(context.Context) error                  { return nil }
+func (nestedProxyDeps) TestDelay(context.Context, string, string, time.Duration) error {
+	return nil
+}
+func (nestedProxyDeps) TestNode(context.Context, string, string, time.Duration) (int, error) {
+	return 35, nil
+}
+func (nestedProxyDeps) TestAutoGroups(context.Context, string, time.Duration) error { return nil }
+
+func TestMCPTestDelayNestedGroupsFallbackAndNotify(t *testing.T) {
+	fake := newFakeDeps()
+	view := model.ProxyView{
+		Mode: model.ModeRule,
+		Groups: []model.GroupView{
+			{
+				Name:   "Proxy",
+				Kind:   model.GroupKindMain,
+				Others: []model.NodeView{{Name: "SG"}, {Name: "DIRECT"}},
+			},
+			{
+				Name: "SG",
+				Kind: model.GroupKindRegion,
+				Regions: []model.RegionView{{
+					Name: "Singapore",
+					Nodes: []model.NodeView{
+						{Name: "SG-01", Delay: model.Delay{Measured: true, Millis: 42}},
+						{Name: "SG-02", Delay: model.Delay{Measured: true, Millis: 0}},
+						{Name: "PlanInfo", PlanNote: true, Delay: model.Delay{Measured: true, Millis: 10}},
+					},
+				}},
+			},
+		},
+	}
+	var events []model.MCPChangeEvent
+	srv := NewServer(Deps{
+		Proxies:  nestedProxyDeps{view: view},
+		Settings: fakeSettingsAdapter{fake},
+	}, nil, func(ev model.MCPChangeEvent) {
+		events = append(events, ev)
+	})
+
+	_, out, err := srv.toolTestDelay(t.Context(), nil, testDelayInput{Group: "Proxy"})
+	if err != nil {
+		t.Fatalf("toolTestDelay(group) error: %v", err)
+	}
+	if out.Tested != 2 || out.Reachable != 1 || out.Failed != 1 || len(out.Results) != 1 || out.Results[0].Name != "SG-01" {
+		t.Fatalf("nested group delay output = %+v, want 2 tested (1 reachable SG-01, 1 failed)", out)
+	}
+
+	// No auto groups -> falls back to first group's leaf nodes.
+	_, outAuto, err := srv.toolTestDelay(t.Context(), nil, testDelayInput{})
+	if err != nil {
+		t.Fatalf("toolTestDelay(auto fallback) error: %v", err)
+	}
+	if outAuto.Tested != 2 || outAuto.Reachable != 1 || outAuto.Failed != 1 {
+		t.Fatalf("auto fallback delay output = %+v, want 2 tested (1 reachable, 1 failed)", outAuto)
+	}
+
+	if len(events) != 2 || events[0].Kind != model.MCPChangeProxies || events[0].Action != "" {
+		t.Fatalf("expected silent MCPChangeProxies notifications, got %+v", events)
+	}
+}
+
+type recordingInspectAdapter struct {
+	providers  []model.ProviderSummary
+	singleKind string
+	singleName string
+	bulk       []model.ProviderSummary
+}
+
+func (r *recordingInspectAdapter) ListRules(context.Context) ([]model.ActiveRule, error) {
+	return nil, nil
+}
+func (r *recordingInspectAdapter) ListProviders(context.Context) ([]model.ProviderSummary, error) {
+	return r.providers, nil
+}
+func (r *recordingInspectAdapter) UpdateProvider(_ context.Context, kind string, name string) error {
+	r.singleKind = kind
+	r.singleName = name
+	return nil
+}
+func (r *recordingInspectAdapter) UpdateAllProviders(_ context.Context, providers []model.ProviderSummary) error {
+	r.bulk = providers
+	return nil
+}
+
+func TestMCPUpdateProvidersFilteringAndKindInference(t *testing.T) {
+	rec := &recordingInspectAdapter{
+		providers: []model.ProviderSummary{
+			{Kind: model.ProviderKindRule, Name: "cn"},
+			{Kind: model.ProviderKindProxy, Name: "airport"},
+			{Kind: model.ProviderKindRule, Name: "shared"},
+			{Kind: model.ProviderKindProxy, Name: "shared"},
+		},
+	}
+	srv := NewServer(Deps{RuleInspect: rec}, nil, nil)
+	srv.SetMode(model.MCPModeConfigure)
+
+	// Invalid kind rejected.
+	if _, _, err := srv.toolUpdateProviders(t.Context(), nil, updateProvidersInput{Kind: "other"}); err == nil {
+		t.Fatal("expected error for invalid kind")
+	}
+
+	// Kind-only bulk update filters strictly to matching kind.
+	if _, _, err := srv.toolUpdateProviders(t.Context(), nil, updateProvidersInput{Kind: "rule"}); err != nil {
+		t.Fatalf("bulk rule update error: %v", err)
+	}
+	if len(rec.bulk) != 2 || rec.bulk[0].Name != "cn" || rec.bulk[1].Name != "shared" {
+		t.Fatalf("bulk filtered = %+v, want cn and shared rule providers", rec.bulk)
+	}
+
+	// Name-only resolves unique provider kind automatically.
+	if _, _, err := srv.toolUpdateProviders(t.Context(), nil, updateProvidersInput{Name: "airport"}); err != nil {
+		t.Fatalf("unique name update error: %v", err)
+	}
+	if rec.singleKind != model.ProviderKindProxy || rec.singleName != "airport" {
+		t.Fatalf("single update got (%q, %q), want (proxy, airport)", rec.singleKind, rec.singleName)
+	}
+
+	// Ambiguous name without kind returns explicit error.
+	if _, _, err := srv.toolUpdateProviders(t.Context(), nil, updateProvidersInput{Name: "shared"}); err == nil {
+		t.Fatal("expected ambiguity error for shared name without kind")
+	}
+}
+
+func TestMCPUpsertCustomRulesWarnsOnUnknownTargetGroup(t *testing.T) {
+	fake := newFakeDeps()
+	srv := NewServer(Deps{
+		Proxies: fake,
+		Rules:   fakeRulesAdapter{fake},
+	}, nil, nil)
+	srv.SetMode(model.MCPModeConfigure)
+
+	_, out, err := srv.toolUpsertCustomRules(t.Context(), nil, upsertCustomRulesInput{
+		Rules: []customRuleInput{
+			{Type: model.CustomRuleDomainSuffix, Value: "a.example", Target: "MissingGroup"},
+			{Type: model.CustomRuleDomainSuffix, Value: "b.example", Target: "Proxy"},
+			{Type: model.CustomRuleDomainSuffix, Value: "c.example", Target: model.CustomRuleDirect},
+		},
+	})
+	if err != nil {
+		t.Fatalf("toolUpsertCustomRules() error: %v", err)
+	}
+	if len(out.Warnings) != 1 || !strings.Contains(out.Warnings[0], "MissingGroup") {
+		t.Fatalf("warnings = %+v, want single warning for MissingGroup", out.Warnings)
+	}
+}
+
+func TestMCPUpdateSettingsNormalizesSystemLanguage(t *testing.T) {
+	fake := newFakeDeps()
+	fake.cfg.Language = model.LanguageChinese
+	srv := NewServer(Deps{Settings: fakeSettingsAdapter{fake}}, nil, nil)
+	srv.SetMode(model.MCPModeConfigure)
+	sys := "System"
+	_, out, err := srv.toolUpdateSettings(t.Context(), nil, updateSettingsInput{Language: &sys})
+	if err != nil {
+		t.Fatalf("toolUpdateSettings(system) error: %v", err)
+	}
+	if out.Language != string(model.LanguageSystem) || fake.cfg.Language != model.LanguageSystem {
+		t.Fatalf("language = %q (stored %q), want empty string", out.Language, fake.cfg.Language)
 	}
 }

@@ -124,4 +124,24 @@ func TestMCPClientSnippets(t *testing.T) {
 	if hop.Type != "http" || hop.URL != endpoint || hop.Headers["Authorization"] != "Bearer "+token {
 		t.Fatalf("unexpected parsed MCP config: %+v", hop)
 	}
+	vscode := MCPVSCodeConfigJSON(endpoint, token)
+	var vsParsed vscodeMCPConfig
+	if err := json.Unmarshal([]byte(vscode), &vsParsed); err != nil {
+		t.Fatalf("MCPVSCodeConfigJSON invalid JSON (%v): %s", err, vscode)
+	}
+	if vsParsed.Servers["hop"].URL != endpoint || vsParsed.Servers["hop"].Headers["Authorization"] != "Bearer "+token {
+		t.Fatalf("unexpected parsed VS Code MCP config: %+v", vsParsed.Servers["hop"])
+	}
+	toml := MCPCodexConfigTOML(endpoint, token)
+	if !strings.Contains(toml, "[mcp_servers.hop]") || !strings.Contains(toml, endpoint) || !strings.Contains(toml, token) {
+		t.Fatalf("unexpected Codex TOML: %q", toml)
+	}
+	zhPrompt := MCPSetupPrompt(endpoint, token, model.MCPModeConfigure, "zh-Hans")
+	if !strings.Contains(zhPrompt, endpoint) || !strings.Contains(zhPrompt, token) || !strings.Contains(zhPrompt, "get_overview") {
+		t.Fatalf("unexpected zh prompt: %q", zhPrompt)
+	}
+	enPrompt := MCPSetupPrompt(endpoint, token, model.MCPModeReadOnly, "en")
+	if !strings.Contains(enPrompt, endpoint) || !strings.Contains(enPrompt, "read-only") || !strings.Contains(enPrompt, "get_overview") {
+		t.Fatalf("unexpected en prompt: %q", enPrompt)
+	}
 }

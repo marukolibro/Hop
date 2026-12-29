@@ -84,6 +84,21 @@ func TestMCPChangeToastsAreLocalized(t *testing.T) {
 			wantZH: "已通过 MCP 更新：Hop 偏好设置",
 		},
 		{
+			name: "pick fastest node",
+			event: model.MCPChangeEvent{
+				Action: model.MCPChangePickFastestNode,
+				Fields: model.MCPChangeFields{Group: "Proxy", Proxy: "SG-01"},
+			},
+			wantEN: "Updated via MCP: picked fastest node for Proxy: SG-01",
+			wantZH: "已通过 MCP 更新：为 Proxy 选用最快节点 SG-01",
+		},
+		{
+			name:   "undo",
+			event:  model.MCPChangeEvent{Action: model.MCPChangeUndo},
+			wantEN: "Updated via MCP: reverted previous change",
+			wantZH: "已通过 MCP 更新：撤销上一次变更",
+		},
+		{
 			name: "single proxy provider",
 			event: model.MCPChangeEvent{
 				Action: model.MCPChangeUpdateProviders,

@@ -5,7 +5,8 @@ package mihomo
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	jsonv1 "encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -287,7 +288,7 @@ func (c *Client) proxyProviders(ctx context.Context) (map[string]proxyProviderEn
 		return nil, apiError(http.MethodGet, path, resp)
 	}
 	var out proxyProvidersResponse
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+	if err := json.UnmarshalRead(resp.Body, &out); err != nil {
 		return nil, fmt.Errorf("decode mihomo response (method=GET path=%q): %w", path, err)
 	}
 	return out.Providers, nil
@@ -358,12 +359,12 @@ func (c *Client) CatchAll(ctx context.Context) (string, error) {
 // readCatchAll decodes the rules of a /rules reply one at a time up to the
 // first Match rule and returns its target.
 func readCatchAll(body io.Reader) (string, error) {
-	decoder := json.NewDecoder(body)
+	decoder := jsonv1.NewDecoder(body)
 	token, err := decoder.Token()
 	if err != nil {
 		return "", err
 	}
-	if token != json.Delim('{') {
+	if token != jsonv1.Delim('{') {
 		return "", errors.New("mihomo rules response is not an object")
 	}
 	found := false
@@ -373,7 +374,7 @@ func readCatchAll(body io.Reader) (string, error) {
 			return "", err
 		}
 		if key != "rules" {
-			var ignored json.RawMessage
+			var ignored jsonv1.RawMessage
 			if err := decoder.Decode(&ignored); err != nil {
 				return "", err
 			}
@@ -383,7 +384,7 @@ func readCatchAll(body io.Reader) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if token != json.Delim('[') {
+		if token != jsonv1.Delim('[') {
 			return "", errors.New("mihomo rules response has no rules array")
 		}
 		found = true
@@ -433,12 +434,12 @@ func (c *Client) Rules(ctx context.Context) ([]model.ActiveRule, error) {
 }
 
 func readAllRules(body io.Reader) ([]model.ActiveRule, error) {
-	decoder := json.NewDecoder(body)
+	decoder := jsonv1.NewDecoder(body)
 	token, err := decoder.Token()
 	if err != nil {
 		return nil, err
 	}
-	if token != json.Delim('{') {
+	if token != jsonv1.Delim('{') {
 		return nil, errors.New("mihomo rules response is not an object")
 	}
 	var out []model.ActiveRule
@@ -449,7 +450,7 @@ func readAllRules(body io.Reader) ([]model.ActiveRule, error) {
 			return nil, err
 		}
 		if key != "rules" {
-			var ignored json.RawMessage
+			var ignored jsonv1.RawMessage
 			if err := decoder.Decode(&ignored); err != nil {
 				return nil, err
 			}
@@ -459,7 +460,7 @@ func readAllRules(body io.Reader) ([]model.ActiveRule, error) {
 		if err != nil {
 			return nil, err
 		}
-		if token != json.Delim('[') {
+		if token != jsonv1.Delim('[') {
 			return nil, errors.New("mihomo rules response has no rules array")
 		}
 		found = true

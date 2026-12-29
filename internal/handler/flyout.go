@@ -44,6 +44,7 @@ const (
 // as its content: fit hears the height the last frame laid out, and the
 // route list scrolls past quickRowsMax routes.
 func (d *Dashboard) flyoutView(c *ui.Context, openWindow func(), quit func(), fit func(height int)) {
+	d.syncPendingBackground()
 	c.SetTheme(d.theme(c))
 	t := c.Theme()
 	d.failures.flyoutSeen = d.showFailures(c, d.failures.flyoutSeen)

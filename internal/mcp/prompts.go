@@ -54,8 +54,9 @@ func (s *Server) registerPrompts() {
 				Content: &mcp.TextContent{
 					Text: "Configure Hop custom rules for: " + goal + "\n" +
 						"1. Call `list_proxy_groups` to see valid target group names and `list_custom_rules` to avoid duplicates or conflicts.\n" +
-						"2. Use `upsert_custom_rules` with the narrowest effective rule type (DOMAIN-SUFFIX, DOMAIN, DOMAIN-KEYWORD, IP-CIDR, or PROCESS-NAME).\n" +
-						"3. Verify each affected domain/IP with `diagnose_route` and summarize the final ordered changes.",
+						"2. Use `preview_custom_rules` to verify before/after routing diffs on sample domains/IPs.\n" +
+						"3. Apply the narrowest effective rules with `upsert_custom_rules` (DOMAIN-SUFFIX, DOMAIN, DOMAIN-KEYWORD, IP-CIDR, or PROCESS-NAME).\n" +
+						"4. Re-verify each affected domain/IP with `diagnose_route` and summarize the final ordered changes.",
 				},
 			}},
 		}, nil
@@ -85,10 +86,9 @@ func (s *Server) registerPrompts() {
 				Role: "user",
 				Content: &mcp.TextContent{
 					Text: "Optimize node selection for " + scope + ":\n" +
-						"1. Call `list_proxy_groups` to confirm the group name and current selection.\n" +
-						"2. Call `test_delay` on the group, then `list_group_nodes` with `onlyReachable=true` and `sortByDelay=true`.\n" +
-						"3. If needed, call `check_unlock` to verify streaming/AI service availability.\n" +
-						"4. Switch to the best candidate with `select_proxy` (or report why the current node is already optimal).",
+						"1. Call `pick_fastest_node` with `retest=true` (and optional `region`/`exclude`) to inspect top candidates in one step.\n" +
+						"2. If needed, call `check_unlock` to verify streaming/AI service availability.\n" +
+						"3. Call `pick_fastest_node` with `apply=true` (or `select_proxy` for a specific candidate) and report the improvement.",
 				},
 			}},
 		}, nil

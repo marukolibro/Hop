@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 
@@ -17,12 +18,16 @@ import (
 const (
 	mcpModeSwitchWidth float32 = 84
 	mcpTokenTailChars          = 4
+	mcpAuditShownLimit         = 5
 )
 
 type mcpUIState struct {
 	status    model.MCPStatus
+	clients   []model.MCPClientInfo
+	audit     []model.MCPAuditEntry
 	loaded    bool
 	busy      bool
+	undoBusy  string
 	modeIndex int
 }
 
@@ -48,6 +53,19 @@ func (d *Dashboard) applyMCPStatus(status model.MCPStatus) {
 	if idx := slices.Index(service.MCPModes, status.Mode); idx >= 0 {
 		d.mcp.modeIndex = idx
 	}
+	if d.services.MCP != nil {
+		d.mcp.clients = d.services.MCP.Clients()
+		d.mcp.audit = d.services.MCP.AuditLog()
+	}
+}
+
+func (d *Dashboard) refreshMCPMeta() {
+	if d.services.MCP == nil {
+		return
+	}
+	d.mcp.status = d.services.MCP.Status()
+	d.mcp.clients = d.services.MCP.Clients()
+	d.mcp.audit = d.services.MCP.AuditLog()
 }
 
 func mcpModeLabel(mode string) string {
@@ -79,6 +97,8 @@ func mcpChangeSummary(change model.MCPChangeEvent) string {
 	switch change.Action {
 	case model.MCPChangeSelectProxy:
 		return locales.McpChangeSelectProxy(fields.Group, fields.Proxy)
+	case model.MCPChangePickFastestNode:
+		return locales.McpChangePickFastestNode(fields.Group, fields.Proxy)
 	case model.MCPChangeResetProxyGroup:
 		return locales.McpChangeResetProxyGroup(fields.Group)
 	case model.MCPChangeSetMode:
@@ -116,6 +136,8 @@ func mcpChangeSummary(change model.MCPChangeEvent) string {
 		return locales.McpChangeUpdateProviders(fields.Count)
 	case model.MCPChangeUpdateSettings:
 		return locales.McpChangeUpdateSettings()
+	case model.MCPChangeUndo:
+		return locales.McpChangeUndo()
 	default:
 		return ""
 	}
@@ -166,6 +188,7 @@ func (d *Dashboard) HandleMCPChange(ev model.MCPChangeEvent) {
 				if loaded, err := d.services.Settings.Load(); err == nil {
 					prev := d.settings.settings
 					d.settings = newSettingsState(loaded)
+					d.menuBarSpeed.Store(loaded.MenuBarSpeed)
 					mygo.Theme.SetSource(AppearanceSource(loaded))
 					if loaded.Language != prev.Language {
 						mygo.App.SetLocale(string(loaded.Language))
@@ -179,6 +202,7 @@ func (d *Dashboard) HandleMCPChange(ev model.MCPChangeEvent) {
 		case model.MCPChangeProviders:
 			d.invalidateRuleInspect()
 		}
+		d.refreshMCPMeta()
 		if summary := mcpChangeSummary(ev); summary != "" {
 			d.pendingToast = locales.McpChangedToast(summary)
 		}
@@ -230,6 +254,69 @@ func (d *Dashboard) beginMCPResetToken() {
 	}()
 }
 
+func (d *Dashboard) beginMCPInstallClient(clientID string) {
+	m := &d.mcp
+	if m.busy || d.services.MCP == nil {
+		return
+	}
+	m.busy = true
+	win := d.opWin
+	go func() {
+		info, err := d.services.MCP.InstallClient(clientID)
+		win.Update(func() {
+			m.busy = false
+			d.refreshMCPMeta()
+			if err != nil {
+				d.fail(actionMCP, err)
+				return
+			}
+			d.pendingToast = locales.McpClientInstalled(info.Name)
+		})
+	}()
+}
+
+func (d *Dashboard) beginMCPSyncOutdated() {
+	m := &d.mcp
+	if m.busy || d.services.MCP == nil {
+		return
+	}
+	m.busy = true
+	win := d.opWin
+	go func() {
+		count, err := d.services.MCP.SyncOutdatedClients()
+		win.Update(func() {
+			m.busy = false
+			d.refreshMCPMeta()
+			if err != nil {
+				d.fail(actionMCP, err)
+				return
+			}
+			d.pendingToast = locales.McpClientsSynced(count)
+		})
+	}()
+}
+
+func (d *Dashboard) beginMCPUndo(entryID string) {
+	m := &d.mcp
+	if m.undoBusy != "" || d.services.MCP == nil {
+		return
+	}
+	m.undoBusy = entryID
+	ctx, win := d.opCtx, d.opWin
+	go func() {
+		_, err := d.services.MCP.Undo(ctx, entryID)
+		win.Update(func() {
+			m.undoBusy = ""
+			d.refreshMCPMeta()
+			if err != nil {
+				d.fail(actionMCP, err)
+				return
+			}
+			d.pendingToast = locales.McpUndoDone()
+		})
+	}()
+}
+
 func (d *Dashboard) copyMCPSecret(c *ui.Context, value string, toast string) {
 	if err := mygo.Clipboard.Write(transfer.TextData(value), mygo.ClipboardOptions{Concealed: true}); err != nil {
 		d.fail(actionCopyMCPToken, err)
@@ -243,6 +330,29 @@ func maskedMCPToken(token string) string {
 		return "••••••••"
 	}
 	return "••••••••" + token[len(token)-mcpTokenTailChars:]
+}
+
+func mcpClientStateLabel(state model.MCPClientState) string {
+	switch state {
+	case model.MCPClientConnected:
+		return locales.McpClientConnected()
+	case model.MCPClientOutdated:
+		return locales.McpClientOutdated()
+	case model.MCPClientAvailable:
+		return locales.McpClientAvailable()
+	default:
+		return locales.McpClientNotDetected()
+	}
+}
+
+func (d *Dashboard) mcpOutdatedCount() int {
+	count := 0
+	for _, info := range d.mcp.clients {
+		if info.State == model.MCPClientOutdated {
+			count++
+		}
+	}
+	return count
 }
 
 func (d *Dashboard) mcpRows(c *ui.Context, t *ui.Theme) []func() {
@@ -311,18 +421,159 @@ func (d *Dashboard) mcpRows(c *ui.Context, t *ui.Theme) []func() {
 			})
 		},
 		func() {
-			settingRow(c, t, locales.McpConnect(), locales.McpConnectNote(), func() {
-				ui.Row(c).Gap(gapSmall).AlignItems(ui.Center).Children(func() {
-					button(c, buttonSpec{label: locales.McpCopyJson(), icon: iconCopy, style: mainSoftButton(t)}, func() {
-						d.copyMCPSecret(c, service.MCPClientConfigJSON(st.Endpoint, st.Token), locales.McpJsonCopied())
-					})
-					button(c, buttonSpec{label: locales.McpCopyClaude(), icon: iconTerminal, style: mainSoftButton(t)}, func() {
-						d.copyMCPSecret(c, service.MCPClaudeCodeCommand(st.Endpoint, st.Token), locales.McpClaudeCopied())
-					})
-				})
-			})
+			d.mcpConnectRow(c, t, st, locked)
 		},
-		func() { mutedText(c, t, locales.McpBoundaryNote()) },
 	)
+	if len(m.audit) > 0 {
+		rows = append(rows, func() {
+			d.mcpAuditRow(c, t, st.CallCount)
+		})
+	}
+	rows = append(rows, func() { mutedText(c, t, locales.McpBoundaryNote()) })
 	return rows
+}
+
+func (d *Dashboard) mcpConnectRow(c *ui.Context, t *ui.Theme, st model.MCPStatus, locked bool) {
+	ui.Column(c.Key("mcp-connect")).Gap(gapSmall).Children(func() {
+		ui.Column(c).Gap(2).Children(func() {
+			ui.Text(c, locales.McpConnect()).FontSize(fontBody).FontWeight(weightMedium)
+			mutedText(c, t, locales.McpConnectNote())
+		})
+		ui.Row(c).Wrap().Gap(gapSmall).GapY(gapSmall).AlignItems(ui.Center).Children(func() {
+			button(c, buttonSpec{label: locales.McpCopyPrompt(), icon: iconSparkle, style: primaryButton(t)}, func() {
+				d.copyMCPSecret(c, service.MCPSetupPrompt(st.Endpoint, st.Token, st.Mode, i18n.Locale()), locales.McpPromptCopied())
+			})
+			d.mcpInstallAppMenu(c, t, locked)
+			d.mcpCopyConfigMenu(c, t, st)
+		})
+	})
+}
+
+func (d *Dashboard) mcpInstallAppMenu(c *ui.Context, t *ui.Theme, locked bool) {
+	outdated := d.mcpOutdatedCount()
+	label := locales.McpInstallToApp()
+	if outdated > 0 {
+		label = locales.McpInstallToAppOutdated(outdated)
+	}
+	b := ui.ButtonBase(c.Key("mcp-install-menu")).Label(label).Height(switchHeight).
+		Padding(0, 12).Gap(gapTight).Radius(switchHeight / 2).AlignItems(ui.Center).
+		Cursor(ui.CursorPointer).Disabled(locked || len(d.mcp.clients) == 0)
+	fill := horizonPillIdle(t)
+	if b.Hovered() {
+		fill = horizonPillHover(t)
+	}
+	b.Background(b.AnimateColor("fill", fill, ui.Smooth)).Border(hairlineWidth, glassMaterialLine(t))
+	b.Menu(func(menu *ui.Menu) {
+		if outdated > 0 {
+			if menu.Item(locales.McpSyncOutdated(outdated)).Chosen() {
+				d.beginMCPSyncOutdated()
+			}
+			menu.Separator()
+		}
+		var detected, undetected []model.MCPClientInfo
+		for _, info := range d.mcp.clients {
+			if info.State == model.MCPClientNotInstalled {
+				undetected = append(undetected, info)
+			} else {
+				detected = append(detected, info)
+			}
+		}
+		for _, info := range detected {
+			id := info.ID
+			itemLabel := info.Name + " · " + mcpClientStateLabel(info.State)
+			if menu.Item(itemLabel).Checked(info.State == model.MCPClientConnected).Chosen() {
+				d.beginMCPInstallClient(id)
+			}
+		}
+		if len(detected) > 0 && len(undetected) > 0 {
+			menu.Separator()
+		}
+		for _, info := range undetected {
+			id := info.ID
+			itemLabel := info.Name + " · " + mcpClientStateLabel(info.State)
+			if menu.Item(itemLabel).Chosen() {
+				d.beginMCPInstallClient(id)
+			}
+		}
+	})
+	b.Children(func() {
+		ui.Icon(c, iconDownload).Width(iconInline).Height(iconInline).TextColor(t.Text)
+		ui.Text(c, label).FontSize(fontSecondary).FontWeight(weightMedium).TextColor(t.Text).
+			NoWrap().Translate(0, -opticalLift)
+		ui.Icon(c, iconChevron).Width(iconInline).Height(iconInline).TextColor(t.TextMuted)
+	})
+}
+
+func (d *Dashboard) mcpCopyConfigMenu(c *ui.Context, t *ui.Theme, st model.MCPStatus) {
+	label := locales.McpCopyConfig()
+	b := ui.ButtonBase(c.Key("mcp-copy-menu")).Label(label).Height(switchHeight).
+		Padding(0, 12).Gap(gapTight).Radius(switchHeight / 2).AlignItems(ui.Center).Cursor(ui.CursorPointer)
+	fill := horizonPillIdle(t)
+	if b.Hovered() {
+		fill = horizonPillHover(t)
+	}
+	b.Background(b.AnimateColor("fill", fill, ui.Smooth)).Border(hairlineWidth, glassMaterialLine(t))
+	b.Menu(func(menu *ui.Menu) {
+		if menu.Item(locales.McpCopyFormatClaude()).Chosen() {
+			d.copyMCPSecret(c, service.MCPClaudeCodeCommand(st.Endpoint, st.Token), locales.McpClaudeCopied())
+		}
+		if menu.Item(locales.McpCopyFormatJson()).Chosen() {
+			d.copyMCPSecret(c, service.MCPClientConfigJSON(st.Endpoint, st.Token), locales.McpJsonCopied())
+		}
+		if menu.Item(locales.McpCopyFormatVscode()).Chosen() {
+			d.copyMCPSecret(c, service.MCPVSCodeConfigJSON(st.Endpoint, st.Token), locales.McpVscodeCopied())
+		}
+		if menu.Item(locales.McpCopyFormatCodex()).Chosen() {
+			d.copyMCPSecret(c, service.MCPCodexConfigTOML(st.Endpoint, st.Token), locales.McpCodexCopied())
+		}
+	})
+	b.Children(func() {
+		ui.Icon(c, iconCopy).Width(iconInline).Height(iconInline).TextColor(t.Text)
+		ui.Text(c, label).FontSize(fontSecondary).FontWeight(weightMedium).TextColor(t.Text).
+			NoWrap().Translate(0, -opticalLift)
+		ui.Icon(c, iconChevron).Width(iconInline).Height(iconInline).TextColor(t.TextMuted)
+	})
+}
+
+func (d *Dashboard) mcpAuditRow(c *ui.Context, t *ui.Theme, callCount int64) {
+	m := &d.mcp
+	entries := m.audit
+	if len(entries) > mcpAuditShownLimit {
+		entries = entries[:mcpAuditShownLimit]
+	}
+	ui.Column(c.Key("mcp-audit")).Gap(gapSmall).Children(func() {
+		ui.Row(c).Gap(gapSmall).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, locales.McpAuditTitle()).FontSize(fontBody).FontWeight(weightMedium).Grow(1)
+			if callCount > 0 {
+				captionText(c, t, locales.McpAuditCallCount(int(callCount))).FontFeatures("tnum").NoWrap()
+			}
+		})
+		for i, entry := range entries {
+			if i > 0 {
+				horizontalHairline(c, t)
+			}
+			e := entry
+			summary := mcpChangeSummary(model.MCPChangeEvent{Kind: e.Kind, Tool: e.Tool, Action: e.Action, Fields: e.Fields})
+			if summary == "" {
+				summary = e.Tool
+			}
+			ui.Row(c.Key("mcp-audit-"+e.ID)).Gap(gapSmall).AlignItems(ui.Center).Padding(2, 0).Children(func() {
+				captionText(c, t, e.Timestamp.Format("15:04:05")).Font("monospace").FontFeatures("tnum").NoWrap()
+				ui.Text(c, summary).FontSize(fontSecondary).TextColor(t.Text).Grow(1).Basis(0).MinWidth(0).MaxLines(1)
+				switch {
+				case e.Undone:
+					captionText(c, t, locales.McpUndone()).NoWrap()
+				case e.Undoable:
+					button(c, buttonSpec{
+						label:    locales.McpUndo(),
+						style:    mainSoftButton(t),
+						busy:     m.undoBusy == e.ID,
+						disabled: m.undoBusy != "" && m.undoBusy != e.ID,
+					}, func() {
+						d.beginMCPUndo(e.ID)
+					})
+				}
+			})
+		}
+	})
 }

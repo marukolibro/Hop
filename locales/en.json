@@ -1279,13 +1279,49 @@
   "mcpResetToken": "Reset",
   "mcpTokenResetDone": "Access token reset; reconnect existing agents.",
   "mcpConnect": "Quick setup",
-  "mcpConnectNote": "Copies credentials confidentially for Claude Code or JSON-based MCP clients.",
-  "mcpCopyJson": "Copy JSON",
-  "mcpCopyClaude": "Copy Claude Code",
+  "mcpConnectNote": "Paste the AI prompt into any agent so it configures Hop itself, or install directly into a detected app.",
+  "mcpCopyPrompt": "Copy AI prompt",
+  "mcpInstallToApp": "Install to app",
+  "mcpInstallToAppOutdated": "Install to app ({count})",
+  "@mcpInstallToAppOutdated": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "mcpSyncOutdated": "{count, plural, one {Sync # outdated app} other {Sync # outdated apps}}",
+  "@mcpSyncOutdated": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "mcpCopyConfig": "Copy config",
+  "mcpCopyFormatClaude": "Claude Code command",
+  "mcpCopyFormatJson": "Generic JSON (mcpServers)",
+  "mcpCopyFormatVscode": "VS Code JSON (servers)",
+  "mcpCopyFormatCodex": "Codex TOML",
+  "mcpPromptCopied": "Copied AI setup prompt",
   "mcpEndpointCopied": "Copied endpoint",
   "mcpTokenCopied": "Copied access token",
   "mcpJsonCopied": "Copied MCP JSON config",
   "mcpClaudeCopied": "Copied Claude Code command",
+  "mcpVscodeCopied": "Copied VS Code MCP config",
+  "mcpCodexCopied": "Copied Codex TOML config",
+  "mcpClientConnected": "connected",
+  "mcpClientOutdated": "needs sync",
+  "mcpClientAvailable": "detected",
+  "mcpClientNotDetected": "not detected",
+  "mcpClientInstalled": "Configured {name}",
+  "@mcpClientInstalled": {
+    "placeholders": { "name": { "type": "String" } }
+  },
+  "mcpClientsSynced": "{count, plural, one {Synced # app} other {Synced # apps}}",
+  "@mcpClientsSynced": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "mcpAuditTitle": "Recent agent changes",
+  "mcpAuditCallCount": "{count, plural, one {# call} other {# calls}}",
+  "@mcpAuditCallCount": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "mcpUndo": "Undo",
+  "mcpUndone": "Undone",
+  "mcpUndoDone": "Reverted agent change",
   "mcpBoundaryNote": "System proxy, TUN, LAN sharing, subscription links, and public exit IP are never exposed.",
   "mcpChangedToast": "Updated via MCP: {summary}",
   "@mcpChangedToast": {
@@ -1297,6 +1333,13 @@
   },
   "mcpChangeSelectProxy": "switched {group} to {proxy}",
   "@mcpChangeSelectProxy": {
+    "placeholders": {
+      "group": { "type": "String" },
+      "proxy": { "type": "String" }
+    }
+  },
+  "mcpChangePickFastestNode": "picked fastest node for {group}: {proxy}",
+  "@mcpChangePickFastestNode": {
     "placeholders": {
       "group": { "type": "String" },
       "proxy": { "type": "String" }
@@ -1352,6 +1395,7 @@
     "placeholders": { "count": { "type": "int" } }
   },
   "mcpChangeUpdateSettings": "Hop preferences",
+  "mcpChangeUndo": "reverted previous change",
   "mcpProviderProxy": "proxy provider",
   "mcpProviderRule": "rule provider",
   "actionMcp": "Couldn't update the MCP server",

@@ -69,6 +69,7 @@ func (d *Dashboard) hasConnectionFilter() bool {
 // toggleConnectionsPause freezes or unfreezes the visible connection table
 // without stopping background traffic recording.
 func (d *Dashboard) toggleConnectionsPause() {
+	d.connections.dataGen++
 	if d.connections.paused {
 		d.connections.paused = false
 		d.connections.pausedSnapshot = model.Connections{}
@@ -97,6 +98,7 @@ func (d *Dashboard) dropPausedConnections(ids ...string) {
 		}
 	}
 	d.connections.pausedSnapshot.Active = kept
+	d.connections.dataGen++
 }
 
 // connectionsView lists the connections the core carries, with search, route
@@ -143,6 +145,7 @@ func (d *Dashboard) connectionsView(c *ui.Context, t *ui.Theme, contentW float32
 				}, func() {
 					if d.connections.paused {
 						d.connections.pausedSnapshot.Active = nil
+						d.connections.dataGen++
 					}
 					if d.closeAll != nil {
 						d.closeAll()
@@ -372,22 +375,116 @@ func (d *Dashboard) cachedRouteLabel(chain []string) string {
 }
 
 // visibleConnections are the connections the filter, route pills, and sort
-// order keep.
+// order keep, cached until the snapshot or query controls change.
 func (d *Dashboard) visibleConnections() []model.Connection {
-	filtered := filterConnections(d.activeConnectionsData().Active, d.connections.filter)
+	st := &d.connections
+	data := d.activeConnectionsData()
+	if st.cacheValid &&
+		st.cacheGen == st.dataGen &&
+		st.cachePaused == st.paused &&
+		st.cacheLen == len(data.Active) &&
+		st.cacheUpload == data.UploadTotal &&
+		st.cacheDownload == data.DownloadTotal &&
+		st.cacheFilter == st.filter &&
+		st.cacheRoute == st.routeFilter &&
+		st.cacheSort == st.sort {
+		return st.cacheVisible
+	}
+	needle := strings.ToLower(strings.TrimSpace(st.filter))
+	hasSpace := strings.ContainsRune(needle, ' ')
+	routeFilter := st.routeFilter
 	var out []model.Connection
-	if d.connections.routeFilter == connRouteAll {
-		out = slices.Clone(filtered)
+	if needle == "" && routeFilter == connRouteAll {
+		out = slices.Clone(data.Active)
 	} else {
-		wantDirect := d.connections.routeFilter == connRouteDirect
-		for _, conn := range filtered {
-			if isDirectChain(conn.Chain) == wantDirect {
-				out = append(out, conn)
+		out = make([]model.Connection, 0, len(data.Active))
+		wantDirect := routeFilter == connRouteDirect
+		for _, conn := range data.Active {
+			if routeFilter != connRouteAll && isDirectChain(conn.Chain) != wantDirect {
+				continue
 			}
+			if needle != "" && !connectionMatches(conn, needle, hasSpace) {
+				continue
+			}
+			out = append(out, conn)
 		}
 	}
-	sortConnections(out, d.connections.sort)
+	sortConnections(out, st.sort)
+	st.cacheValid = true
+	st.cacheGen = st.dataGen
+	st.cachePaused = st.paused
+	st.cacheLen = len(data.Active)
+	st.cacheUpload = data.UploadTotal
+	st.cacheDownload = data.DownloadTotal
+	st.cacheFilter = st.filter
+	st.cacheRoute = st.routeFilter
+	st.cacheSort = st.sort
+	st.cacheVisible = out
 	return out
+}
+
+func connectionMatches(conn model.Connection, lowerNeedle string, hasSpace bool) bool {
+	if !hasSpace {
+		if containsFold(conn.Host, lowerNeedle) || containsFold(conn.Rule, lowerNeedle) || containsFold(conn.Process, lowerNeedle) {
+			return true
+		}
+		for _, hop := range conn.Chain {
+			if containsFold(hop, lowerNeedle) {
+				return true
+			}
+		}
+		return false
+	}
+	haystack := conn.Host + " " + conn.Rule + " " + strings.Join(conn.Chain, " ") + " " + conn.Process
+	return containsFold(haystack, lowerNeedle)
+}
+
+// containsFold reports whether s contains lowerNeedle case-insensitively.
+// ASCII needles scan in place with zero heap allocations.
+func containsFold(s string, lowerNeedle string) bool {
+	n := len(lowerNeedle)
+	if n == 0 {
+		return true
+	}
+	if n > len(s) {
+		return false
+	}
+	asciiNeedle := true
+	for i := range n {
+		if lowerNeedle[i] >= 0x80 {
+			asciiNeedle = false
+			break
+		}
+	}
+	if !asciiNeedle {
+		return strings.Contains(strings.ToLower(s), lowerNeedle)
+	}
+	first := lowerNeedle[0]
+	limit := len(s) - n
+	for i := 0; i <= limit; i++ {
+		b := s[i]
+		if b >= 'A' && b <= 'Z' {
+			b += 'a' - 'A'
+		}
+		if b != first {
+			continue
+		}
+		matched := true
+		for j := 1; j < n; j++ {
+			c := s[i+j]
+			if c >= 'A' && c <= 'Z' {
+				c += 'a' - 'A'
+			}
+			if c != lowerNeedle[j] {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			return true
+		}
+	}
+	return false
 }
 
 // sortConnections orders connections in place according to order, breaking ties
@@ -459,10 +556,10 @@ func filterConnections(conns []model.Connection, filter string) []model.Connecti
 	if needle == "" {
 		return conns
 	}
+	hasSpace := strings.ContainsRune(needle, ' ')
 	var out []model.Connection
 	for _, conn := range conns {
-		haystack := strings.ToLower(conn.Host + " " + conn.Rule + " " + strings.Join(conn.Chain, " ") + " " + conn.Process)
-		if strings.Contains(haystack, needle) {
+		if connectionMatches(conn, needle, hasSpace) {
 			out = append(out, conn)
 		}
 	}

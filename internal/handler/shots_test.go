@@ -381,12 +381,41 @@ func TestShots(t *testing.T) {
 		}, dark, width, 860, false)
 		mcpShot := shotDashboard(names, pageSettings)
 		mcpShot.mcp = newMCPUIState(model.MCPStatus{
-			Enabled:  true,
-			Running:  true,
-			Mode:     model.MCPModeConfigure,
-			Endpoint: "http://127.0.0.1:19095/mcp",
-			Token:    "0123456789abcdef0123456789abcdef9f3a",
+			Enabled:   true,
+			Running:   true,
+			Mode:      model.MCPModeConfigure,
+			Endpoint:  "http://127.0.0.1:19095/mcp",
+			Token:     "0123456789abcdef0123456789abcdef9f3a",
+			CallCount: 14,
 		})
+		mcpShot.mcp.clients = []model.MCPClientInfo{
+			{ID: "claude-code", Name: "Claude Code", State: model.MCPClientConnected},
+			{ID: "cursor", Name: "Cursor", State: model.MCPClientOutdated},
+			{ID: "codex", Name: "Codex CLI", State: model.MCPClientAvailable},
+			{ID: "vscode", Name: "VS Code", State: model.MCPClientNotInstalled},
+			{ID: "windsurf", Name: "Windsurf", State: model.MCPClientNotInstalled},
+		}
+		mcpShot.mcp.audit = []model.MCPAuditEntry{
+			{
+				ID:        "mcp-2",
+				Timestamp: time.Date(2026, 12, 29, 9, 42, 18, 0, time.Local),
+				Tool:      "upsert_custom_rules",
+				Kind:      model.MCPChangeCustomRules,
+				Action:    model.MCPChangeUpsertCustomRules,
+				Fields:    model.MCPChangeFields{Added: 1, Updated: 0},
+				Undoable:  true,
+			},
+			{
+				ID:        "mcp-1",
+				Timestamp: time.Date(2026, 12, 29, 9, 40, 05, 0, time.Local),
+				Tool:      "pick_fastest_node",
+				Kind:      model.MCPChangeProxies,
+				Action:    model.MCPChangePickFastestNode,
+				Fields:    model.MCPChangeFields{Group: names.main, Proxy: "SG-01"},
+				Undoable:  true,
+				Undone:    true,
+			},
+		}
 		shotRender(t, filepath.Join(dir, "settings-mcp-"+scheme+".png"), func(c *ui.Context) {
 			c.SetTheme(mcpShot.windowTheme(c))
 			t := c.Theme()
@@ -395,7 +424,7 @@ func TestShots(t *testing.T) {
 					settingsGroup(c, t, "AI assistant (MCP)", mcpShot.mcpRows(c, t)...)
 				})
 			})
-		}, dark, width, 620, false)
+		}, dark, width, 780, false)
 		window("add-rule", pageActivity, func(d *Dashboard) { d.openRuleEditorFor(d.connections.data.Active[2]) })
 		window("add-rule-group", pageSettings, func(d *Dashboard) {
 			d.openRuleEditor()

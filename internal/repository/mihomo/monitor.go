@@ -2,10 +2,11 @@ package mihomo
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 
 	"hop/internal/model"
@@ -104,6 +105,7 @@ func (c *Client) Connections(ctx context.Context) (model.Connections, error) {
 func toConnections(msg connectionsMessage) model.Connections {
 	active := make([]model.Connection, len(msg.Connections))
 	for i, m := range msg.Connections {
+		slices.Reverse(m.Chains)
 		active[i] = model.Connection{
 			ID:         m.ID,
 			Host:       connectionHost(m.Metadata),
@@ -112,7 +114,7 @@ func toConnections(msg connectionsMessage) model.Connections {
 			Process:    m.Metadata.Process,
 			SourcePort: m.Metadata.SourcePort,
 			Rule:       ruleText(m.Rule, m.RulePayload),
-			Chain:      reversed(m.Chains),
+			Chain:      m.Chains,
 			Upload:     m.Upload,
 			Download:   m.Download,
 			Start:      m.Start,
@@ -137,16 +139,6 @@ func ruleText(rule string, payload string) string {
 		return rule
 	}
 	return rule + "(" + payload + ")"
-}
-
-// reversed turns the core's chain, which lists the proxy first, into the
-// order traffic takes: from the outermost group to the proxy.
-func reversed(chain []string) []string {
-	out := make([]string, len(chain))
-	for i, name := range chain {
-		out[len(chain)-1-i] = name
-	}
-	return out
 }
 
 // CloseConnection closes one connection.
