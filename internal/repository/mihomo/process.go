@@ -133,14 +133,18 @@ func (p *Process) Wait() error {
 }
 
 // WaitReady polls the controller with short progressive backoff until it
-// answers, retrying with a warning for each failed attempt, and returns the
-// last error when it never does within readyTimeout.
+// responds and its proxy table is loaded, retrying with a warning for each
+// failed attempt, and returns the last error when it never does within
+// readyTimeout.
 func WaitReady(ctx context.Context, client *Client) error {
 	deadline := time.Now().Add(readyTimeout)
 	interval := readyInitialInterval
 	var last error
 	for attempt := 1; ; attempt++ {
 		_, err := client.Version(ctx)
+		if err == nil {
+			err = client.proxiesLoaded(ctx)
+		}
 		if err == nil {
 			return nil
 		}

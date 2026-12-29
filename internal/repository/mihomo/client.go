@@ -197,6 +197,27 @@ func (c *Client) Version(ctx context.Context) (string, error) {
 	return out.Version, nil
 }
 
+// proxiesLoaded checks that the core has finished loading its initial
+// proxy table into the controller. mihomo can accept /version before
+// ApplyConfig publishes proxies, which would otherwise make immediate
+// proxy calls fail with 404.
+func (c *Client) proxiesLoaded(ctx context.Context) error {
+	raw, err := c.do(ctx, c.timeout, http.MethodGet, "/proxies", nil, http.StatusOK)
+	if err != nil {
+		return err
+	}
+	var out struct {
+		Proxies map[string]struct{} `json:"proxies"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return fmt.Errorf("decode mihomo proxies readiness response (body=%q): %w", raw, err)
+	}
+	if _, ok := out.Proxies[globalGroup]; !ok {
+		return fmt.Errorf("mihomo proxies not loaded yet (missing %s)", globalGroup)
+	}
+	return nil
+}
+
 // Snapshot returns the policy groups in GLOBAL's order and each proxy's
 // latest delay. A custom GLOBAL may omit groups: those follow by name.
 func (c *Client) Snapshot(ctx context.Context) (model.Snapshot, error) {

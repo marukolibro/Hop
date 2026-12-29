@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -189,5 +190,33 @@ func TestProxyDelayReadsDownAsZero(t *testing.T) {
 		if delay != 0 {
 			t.Errorf("status %d returned delay %d, want 0", tc.status, delay)
 		}
+	}
+}
+
+// TestWaitReadyWaitsForProxies ensures WaitReady keeps polling when /version
+// answers before /proxies publishes the GLOBAL group.
+func TestWaitReadyWaitsForProxies(t *testing.T) {
+	var proxyCalls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/version":
+			_, _ = w.Write([]byte(`{"version":"v1.19.33"}`))
+		case "/proxies":
+			if proxyCalls.Add(1) < 3 {
+				_, _ = w.Write([]byte(`{"proxies":{}}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"proxies":{"GLOBAL":{"type":"Selector","now":"DIRECT","all":["DIRECT"]}}}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(server.Close)
+	client := NewClient(strings.TrimPrefix(server.URL, "http://"), "secret", "", server.Client(), time.Second)
+	if err := WaitReady(t.Context(), client); err != nil {
+		t.Fatalf("WaitReady: %v", err)
+	}
+	if got := proxyCalls.Load(); got < 3 {
+		t.Fatalf("proxy readiness checks = %d, want at least 3", got)
 	}
 }
